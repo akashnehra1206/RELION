@@ -130,6 +130,33 @@ with discovery_tab:
     integrations = st.session_state.get("relion_integrations", [])
     if integrations:
         st.dataframe(integrations, use_container_width=True, hide_index=True)
-        st.caption("Enable or disable an integration by using its API status endpoint.")
+        st.subheader("Integration controls")
+        choices = {
+            f"{item['repository']} · {item['source_type']} · ID {item['id']}": item
+            for item in integrations
+        }
+        selected_label = st.selectbox("Select integration", list(choices))
+        selected = choices[selected_label]
+        desired_enabled = st.toggle(
+            "Integration enabled",
+            value=bool(selected["enabled"]),
+            key=f"relion_enabled_{selected['id']}",
+        )
+        if st.button("Save integration status"):
+            try:
+                response = requests.patch(
+                    f"{api_url}/api/v1/github/discovery/repositories/{selected['id']}",
+                    json={"enabled": desired_enabled}, headers=headers, timeout=20,
+                )
+                response.raise_for_status()
+                st.success("Integration status updated.")
+                refreshed = requests.get(
+                    f"{api_url}/api/v1/github/discovery/repositories",
+                    headers=headers, timeout=20,
+                )
+                refreshed.raise_for_status()
+                st.session_state["relion_integrations"] = refreshed.json()["items"]
+            except requests.RequestException as exc:
+                api_error("Could not update integration status", exc)
     else:
         st.info("No repository integrations loaded. Register a repository or refresh the list.")
