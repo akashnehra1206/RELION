@@ -8,7 +8,25 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: relion
+          MYSQL_USER: relion
+          MYSQL_PASSWORD: relion_test_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -prelion_test_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DATABASE_URL: mysql+pymysql://relion:relion_test_password@127.0.0.1:3306/relion
+      RELION_MYSQL_INTEGRATION: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,7 +39,11 @@ jobs:
         run: ruff check backend/relion_api/routes/ingestion.py frontend/streamlit_app.py
       - name: Validate failure-intelligence benchmark
         run: python scripts/validate_failure_benchmark.py
-      - name: Run unit tests
+      - name: Apply MySQL migrations
+        run: alembic upgrade head
+      - name: Verify MySQL migration head
+        run: alembic current
+      - name: Run unit and MySQL integration tests
         env:
           PYTHONUNBUFFERED: "1"
         run: pytest -vv --durations=20
