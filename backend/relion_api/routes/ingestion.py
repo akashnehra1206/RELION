@@ -67,7 +67,7 @@ async def ingest_report(
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, f"Could not parse report: {exc}") from exc
     metadata = dict(report.metadata)
-    metadata.update({"data_class": data_class, "environment": os.getenv("RELION_ENVIRONMENT", "development"), "data_origin": "manual_upload"})
+    metadata.update({"data_class": data_class, "environment": os.getenv("RELION_ENV", "development"), "data_origin": "manual_upload"})
     report = report.model_copy(update={"metadata": metadata})
     execution, created = persist_report(db, report, raw)
     return {"status": "ingested" if created else "duplicate", "execution_id": execution.id, "data_class": data_class,
