@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime
 
 from relion_api.db.base import Base
 from relion_api.db.models import Execution, Project, TestResultRecord as DBTestResultRecord
-from relion_api.routes.executions import (get_execution, list_executions, quality_lab_overview, quality_lab_failure_clusters)
+from relion_api.routes.executions import (get_execution, list_executions, quality_lab_overview, quality_lab_failure_clusters, quality_lab_failure_trends)
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -188,3 +188,42 @@ def test_failure_clusters_endpoint_groups_repeated_failures_across_frameworks():
         assert result["total_failures"] == 2
         assert result["items"][0]["affected_executions"] == 2
         assert set(result["items"][0]["frameworks"]) == {"playwright", "cypress"}
+
+
+def test_quality_lab_failure_trends_endpoint_returns_daily_trends_and_flaky_candidates():
+    with _db() as db:
+        project = Project(slug="web", display_name="Web")
+        db.add(project)
+        db.flush()
+        outcomes = ["passed", "failed", "passed", "failed", "passed"]
+        for day, outcome in enumerate(outcomes, start=1):
+            execution = _execution(
+                db, project, "playwright", outcome, "main",
+                datetime(2026, 12, day, tzinfo=UTC),
+                1, 1 if outcome == "passed" else 0,
+                1 if outcome == "failed" else 0, 0,
+            )
+            db.flush()
+            db.add(
+                DBTestResultRecord(
+                    execution_id=execution.id,
+                    name="checkout",
+                    suite="orders",
+                    status=outcome,
+                )
+            )
+        db.commit()
+
+        result = quality_lab_failure_trends(
+            project="web", framework="playwright", branch="main",
+            date_from=date(2026, 12, 1), date_to=date(2026, 12, 5),
+            limit=10, db=db,
+        )
+
+        assert result["trend"]["overall"]["executions"] == 5
+        assert result["trend"]["overall"]["pass_rate"] == 60.0
+        assert result["flaky_candidates"]["count"] == 1
+        candidate = result["flaky_candidates"]["items"][0]
+        assert candidate["test_identity"] == "suite:orders::test:checkout"
+        assert candidate["transitions"] == 4
+        assert result["filters"]["project"] == "web"
