@@ -489,6 +489,11 @@ with history_tab:
             detail = st.session_state.get("relion_execution_detail")
             if detail and detail.get("id") == choices[selected_execution]:
                 st.markdown(f"##### Execution #{detail['id']} · {detail['project']}")
+                st.caption(
+                    f"Data class: {detail.get('data_class', 'legacy_unclassified')} · "
+                    f"Environment: {detail.get('environment', 'unknown')} · "
+                    f"Origin: {detail.get('data_origin', 'unknown')}"
+                )
                 detail_summary = detail.get("summary", {})
                 detail_kpis = st.columns(5)
                 for column, label in zip(
