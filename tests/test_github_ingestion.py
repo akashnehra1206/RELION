@@ -1,0 +1,146 @@
+import base64
+import io
+import json
+import zipfile
+
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+from relion_api.contracts.report import SourceType
+from relion_api.db.base import Base
+from relion_api.db.models import Execution, IngestionObservation
+from relion_api.services import github_ingestion
+
+
+def _report_bytes() -> bytes:
+    return json.dumps({
+        "schema_version": "1.0",
+        "project": "playwright-sample",
+        "framework": "playwright",
+        "execution_id": "github-run-123",
+        "summary": {"total": 1, "passed": 0, "failed": 1, "skipped": 0},
+        "tests": [{
+            "name": "preserve real failure",
+            "status": "failed",
+            "duration_seconds": 1.25,
+            "failure_message": "expected title mismatch",
+            "failure_detail": "AssertionError: title mismatch",
+        }],
+    }).encode()
+
+
+def _zip_report() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("playwright/relion-results.json", _report_bytes())
+        archive.writestr("playwright/index.html", "<html>report</html>")
+    return buffer.getvalue()
+
+
+def _db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    return Session(engine)
+
+
+def test_actions_artifact_ingestion_preserves_failure_and_provenance(monkeypatch):
+    monkeypatch.setenv("RELION_GITHUB_TOKEN", "test-token")
+    monkeypatch.setenv("RELION_GITHUB_ALLOWED_REPOSITORIES", "akashnehra1206/playwright-typescript-automation-framework")
+    archive = _zip_report()
+
+    def fake_request(url, expect_json=True):
+        if url.endswith("/actions/runs/123"):
+            return {
+                "html_url": "https://github.com/akashnehra1206/playwright-typescript-automation-framework/actions/runs/123",
+                "run_attempt": 2,
+                "workflow_id": 99,
+                "head_branch": "main",
+                "head_sha": "a" * 40,
+            }
+        if url.endswith("/actions/runs/123/artifacts?per_page=100"):
+            return {"artifacts": [{"id": 456, "name": "playwright-relion-report", "expired": False}]}
+        if url.endswith("/actions/artifacts/456/zip"):
+            return archive
+        raise AssertionError(url)
+
+    monkeypatch.setattr(github_ingestion, "_request", fake_request)
+    with _db() as db:
+        result = github_ingestion.ingest_actions_artifact(
+            db,
+            repository="akashnehra1206/playwright-typescript-automation-framework",
+            run_id=123,
+        )
+        execution = db.scalar(select(Execution))
+        observation = db.scalar(select(IngestionObservation))
+        assert result["status"] == "ingested"
+        assert execution.failed == 1
+        assert execution.tests[0].error_message == "expected title mismatch"
+        assert execution.tests[0].stack_trace == "AssertionError: title mismatch"
+        assert execution.tests[0].duration_ms == 1250
+        assert observation.source_type == SourceType.GITHUB_ACTIONS.value
+        assert observation.source_reference.endswith("/artifacts/456")
+        assert execution.metadata_json["github"]["run_attempt"] == 2
+
+
+def test_repository_report_ingestion_is_pinned_to_commit_and_deduplicates(monkeypatch):
+    monkeypatch.setenv("RELION_GITHUB_TOKEN", "test-token")
+    monkeypatch.setenv("RELION_GITHUB_ALLOWED_REPOSITORIES", "akashnehra1206/Cypress-Automation")
+    raw = _report_bytes()
+    sha = "b" * 40
+
+    def fake_request(url, expect_json=True):
+        assert f"?ref={sha}" in url
+        return {
+            "type": "file",
+            "encoding": "base64",
+            "content": base64.b64encode(raw).decode(),
+            "sha": "c" * 40,
+        }
+
+    monkeypatch.setattr(github_ingestion, "_request", fake_request)
+    with _db() as db:
+        result = github_ingestion.ingest_repository_report(
+            db,
+            repository="akashnehra1206/Cypress-Automation",
+            commit_sha=sha,
+            path="mochawesome-report/mochawesome.json",
+            project="cypress-sample",
+            framework="cypress",
+        )
+        execution = db.scalar(select(Execution))
+        observation = db.scalar(select(IngestionObservation))
+        assert result["status"] == "ingested"
+        assert execution.framework == "cypress"
+        assert execution.failed == 1
+        assert execution.commit_sha == sha
+        assert observation.source_type == SourceType.GITHUB_REPOSITORY.value
+        assert observation.source_reference.endswith(f"/blob/{sha}/mochawesome-report/mochawesome.json")
+
+
+def test_repository_report_rejects_branch_name_instead_of_commit_sha(monkeypatch):
+    monkeypatch.setenv("RELION_GITHUB_TOKEN", "test-token")
+    monkeypatch.setenv("RELION_GITHUB_ALLOWED_REPOSITORIES", "akashnehra1206/Cypress-Automation")
+    with _db() as db:
+        try:
+            github_ingestion.ingest_repository_report(
+                db,
+                repository="akashnehra1206/Cypress-Automation",
+                commit_sha="main",
+                path="mochawesome-report/mochawesome.json",
+            )
+        except Exception as exc:
+            assert getattr(exc, "status_code", None) == 422
+        else:
+            raise AssertionError("A branch name must not be accepted as a pinned commit SHA.")
+
+
+def test_report_archive_rejects_path_traversal():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("../escape.json", "{}")
+    try:
+        github_ingestion._report_member(buffer.getvalue())
+    except Exception as exc:
+        assert getattr(exc, "status_code", None) == 422
+    else:
+        raise AssertionError("Unsafe archive paths must be rejected.")
