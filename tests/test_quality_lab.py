@@ -17,7 +17,7 @@ def _db():
 def _execution(db, project, framework, status, branch, created_at, total, passed, failed, skipped):
     row = Execution(
         project_id=project.id,
-        fingerprint=f"{project.slug}-{framework}-{branch}-{created_at.date()}",
+        fingerprint=f"{project.slug}-{framework}-{branch}-{created_at.isoformat()}",
         external_execution_id=f"{project.slug}-{framework}-{branch}",
         framework=framework,
         status=status,
