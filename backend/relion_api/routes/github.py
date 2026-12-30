@@ -3,9 +3,12 @@ import os
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from relion_api.db.models import RepositoryIntegration
 from relion_api.db.session import get_db
+from relion_api.services.discovery import register_repository, scan_repositories
 from relion_api.services.github_ingestion import ingest_actions_artifact, ingest_repository_report
 
 router = APIRouter(prefix="/github", tags=["github-ingestion"])
@@ -35,35 +38,57 @@ class RepositoryReportRequest(BaseModel):
     framework: str | None = None
 
 
+class RepositoryRegistrationRequest(BaseModel):
+    repository: str = Field(min_length=3, max_length=200)
+    project: str = Field(min_length=1, max_length=120)
+    framework: str = Field(min_length=1, max_length=80)
+    source_type: str
+    branch: str = Field(default="main", min_length=1, max_length=255)
+    report_path: str | None = Field(default=None, max_length=500)
+    artifact_name: str | None = Field(default=None, max_length=200)
+
+
 @router.post("/actions/ingest")
-def ingest_github_actions_artifact(
-    request: ActionsArtifactRequest,
-    db: Session = Depends(get_db),
-    ingestion_key: str | None = Header(default=None, alias="X-RELION-GITHUB-INGESTION-KEY"),
-) -> dict:
+def ingest_github_actions_artifact(request: ActionsArtifactRequest, db: Session = Depends(get_db),
+    ingestion_key: str | None = Header(default=None, alias="X-RELION-GITHUB-INGESTION-KEY")) -> dict:
     _authorize_github_ingestion(ingestion_key)
-    return ingest_actions_artifact(
-        db,
-        repository=request.repository,
-        run_id=request.run_id,
-        artifact_name=request.artifact_name,
-        project=request.project,
-        framework=request.framework,
-    )
+    return ingest_actions_artifact(db, repository=request.repository, run_id=request.run_id,
+        artifact_name=request.artifact_name, project=request.project, framework=request.framework)
 
 
 @router.post("/repository/ingest")
-def ingest_github_repository_report(
-    request: RepositoryReportRequest,
-    db: Session = Depends(get_db),
-    ingestion_key: str | None = Header(default=None, alias="X-RELION-GITHUB-INGESTION-KEY"),
-) -> dict:
+def ingest_github_repository_report(request: RepositoryReportRequest, db: Session = Depends(get_db),
+    ingestion_key: str | None = Header(default=None, alias="X-RELION-GITHUB-INGESTION-KEY")) -> dict:
     _authorize_github_ingestion(ingestion_key)
-    return ingest_repository_report(
-        db,
-        repository=request.repository,
-        commit_sha=request.commit_sha,
-        path=request.path,
-        project=request.project,
-        framework=request.framework,
-    )
+    return ingest_repository_report(db, repository=request.repository, commit_sha=request.commit_sha,
+        path=request.path, project=request.project, framework=request.framework)
+
+
+@router.post("/discovery/repositories", status_code=201)
+def add_discovery_repository(request: RepositoryRegistrationRequest, db: Session = Depends(get_db),
+    ingestion_key: str | None = Header(default=None, alias="X-RELION-GITHUB-INGESTION-KEY")) -> dict:
+    _authorize_github_ingestion(ingestion_key)
+    item = register_repository(db, repository=request.repository, project=request.project,
+        framework=request.framework, source_type=request.source_type, branch=request.branch,
+        report_path=request.report_path, artifact_name=request.artifact_name)
+    return {"id": item.id, "repository": item.repository, "project": item.project_slug,
+        "framework": item.framework, "source_type": item.source_type, "branch": item.branch,
+        "enabled": item.enabled}
+
+
+@router.get("/discovery/repositories")
+def list_discovery_repositories(db: Session = Depends(get_db),
+    ingestion_key: str | None = Header(default=None, alias="X-RELION-GITHUB-INGESTION-KEY")) -> dict:
+    _authorize_github_ingestion(ingestion_key)
+    items = db.scalars(select(RepositoryIntegration).order_by(RepositoryIntegration.id)).all()
+    return {"items": [{"id": x.id, "repository": x.repository, "project": x.project_slug,
+        "framework": x.framework, "source_type": x.source_type, "branch": x.branch,
+        "enabled": x.enabled, "last_run_id": x.last_run_id, "last_commit_sha": x.last_commit_sha,
+        "last_checked_at": x.last_checked_at.isoformat() if x.last_checked_at else None} for x in items]}
+
+
+@router.post("/discovery/scan")
+def run_discovery_scan(db: Session = Depends(get_db),
+    ingestion_key: str | None = Header(default=None, alias="X-RELION-GITHUB-INGESTION-KEY")) -> dict:
+    _authorize_github_ingestion(ingestion_key)
+    return scan_repositories(db)
