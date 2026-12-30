@@ -437,7 +437,7 @@ with history_tab:
                     alt.Chart(outcome_long)
                     .mark_line(point=alt.OverlayMarkDef(filled=True, size=75), strokeWidth=3, interpolate="monotone")
                     .encode(
-                        x=alt.X("date:T", title=None, axis=alt.Axis(format="%d %b", labelAngle":=0)),
+                        x=alt.X("date:T", title=None, axis=alt.Axis(format="%d %b", labelAngle=0)),
                         y=alt.Y("Test cases:Q", title="Test cases", scale=alt.Scale(zero=True)),
                         color=alt.Color("Outcome:N", scale=outcome_colors, legend=None),
                         tooltip=[
@@ -467,7 +467,7 @@ with history_tab:
                             y=alt.Y("pass_rate:Q", title="Pass rate", scale=alt.Scale(domain=[0, 100]), axis=alt.Axis(labelExpr="datum.value + '%'")),
                             tooltip=[
                                 alt.Tooltip("date:T", title="Run date"),
-                                alt.Tooltip("pass_rate:Q", title="Pass rate", format=".1f%"),
+                                alt.Tooltip("pass_rate:Q", title="Pass rate", format=".1f"),
                                 alt.Tooltip("executions:Q", title="Executions"),
                                 alt.Tooltip("passed:Q", title="Passed tests"),
                                 alt.Tooltip("failed:Q", title="Failed tests"),
