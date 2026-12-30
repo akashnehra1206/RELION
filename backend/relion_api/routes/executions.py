@@ -1,23 +1,144 @@
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import date, datetime, time, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
+
 from relion_api.db.session import get_db
 from relion_api.db.models import Execution, Project
 
 router = APIRouter(tags=["executions"])
 
-@router.get("/executions")
-def list_executions(project: str | None = None, limit: int = 50, db: Session = Depends(get_db)) -> dict:
-    limit = max(1, min(limit, 200))
-    query = select(Execution).options(selectinload(Execution.project)).order_by(Execution.created_at.desc()).limit(limit)
+
+def _filtered_query(
+    project: str | None,
+    framework: str | None,
+    status: str | None,
+    branch: str | None,
+    date_from: date | None,
+    date_to: date | None,
+):
+    query = select(Execution).join(Project).options(selectinload(Execution.project))
     if project:
-        query = query.join(Project).where(Project.slug == project)
-    rows = db.scalars(query).all()
-    return {"items": [{"id": row.id, "project": row.project.slug, "framework": row.framework, "status": row.status, "total": row.total, "passed": row.passed, "failed": row.failed, "skipped": row.skipped, "started_at": row.started_at.isoformat() if row.started_at else None, "created_at": row.created_at.isoformat()} for row in rows]}
+        query = query.where(Project.slug == project)
+    if framework:
+        query = query.where(Execution.framework == framework)
+    if status:
+        query = query.where(Execution.status == status)
+    if branch:
+        query = query.where(Execution.branch == branch)
+    if date_from:
+        query = query.where(Execution.created_at >= datetime.combine(date_from, time.min, timezone.utc))
+    if date_to:
+        query = query.where(Execution.created_at < datetime.combine(date_to + timedelta(days=1), time.min, timezone.utc))
+    return query
+
+
+def _execution_item(row: Execution) -> dict:
+    return {
+        "id": row.id,
+        "project": row.project.slug,
+        "framework": row.framework,
+        "status": row.status,
+        "total": row.total,
+        "passed": row.passed,
+        "failed": row.failed,
+        "skipped": row.skipped,
+        "unknown": row.unknown,
+        "started_at": row.started_at.isoformat() if row.started_at else None,
+        "created_at": row.created_at.isoformat(),
+        "duration_ms": row.duration_ms,
+        "branch": row.branch,
+        "commit_sha": row.commit_sha,
+        "run_url": row.run_url,
+    }
+
+
+def _filters(
+    project: str | None,
+    framework: str | None,
+    status: str | None,
+    branch: str | None,
+    date_from: date | None,
+    date_to: date | None,
+):
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(422, "date_from must be on or before date_to")
+    return _filtered_query(project, framework, status, branch, date_from, date_to)
+
+
+@router.get("/executions")
+def list_executions(
+    project: str | None = None,
+    framework: str | None = None,
+    status: str | None = None,
+    branch: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+) -> dict:
+    query = _filters(project, framework, status, branch, date_from, date_to)
+    total = db.scalar(select(Execution.id).join(Project).where(
+        *list(query.whereclause.get_children()) if query.whereclause is not None else []
+    )) if False else None
+    rows = db.scalars(query.order_by(Execution.created_at.desc(), Execution.id.desc()).offset(offset).limit(limit)).all()
+    count_query = select(Execution.id).join(Project)
+    if project:
+        count_query = count_query.where(Project.slug == project)
+    if framework:
+        count_query = count_query.where(Execution.framework == framework)
+    if status:
+        count_query = count_query.where(Execution.status == status)
+    if branch:
+        count_query = count_query.where(Execution.branch == branch)
+    if date_from:
+        count_query = count_query.where(Execution.created_at >= datetime.combine(date_from, time.min, timezone.utc))
+    if date_to:
+        count_query = count_query.where(Execution.created_at < datetime.combine(date_to + timedelta(days=1), time.min, timezone.utc))
+    total = len(db.scalars(count_query).all())
+    return {"items": [_execution_item(row) for row in rows], "total": total, "limit": limit, "offset": offset}
+
+
+@router.get("/quality-lab/overview")
+def quality_lab_overview(
+    project: str | None = None,
+    framework: str | None = None,
+    status: str | None = None,
+    branch: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    db: Session = Depends(get_db),
+) -> dict:
+    query = _filters(project, framework, status, branch, date_from, date_to)
+    rows = db.scalars(query.order_by(Execution.created_at.asc(), Execution.id.asc())).all()
+    totals = {
+        "executions": len(rows),
+        "tests": sum(row.total for row in rows),
+        "passed": sum(row.passed for row in rows),
+        "failed": sum(row.failed for row in rows),
+        "skipped": sum(row.skipped for row in rows),
+        "unknown": sum(row.unknown for row in rows),
+    }
+    eligible = totals["passed"] + totals["failed"]
+    totals["pass_rate"] = round(totals["passed"] / eligible * 100, 2) if eligible else None
+
+    by_day: dict[str, dict] = {}
+    for row in rows:
+        day = row.created_at.date().isoformat()
+        bucket = by_day.setdefault(day, {"date": day, "executions": 0, "passed": 0, "failed": 0, "skipped": 0})
+        bucket["executions"] += 1
+        bucket["passed"] += row.passed
+        bucket["failed"] += row.failed
+        bucket["skipped"] += row.skipped
+
+    return {"summary": totals, "daily_trend": list(by_day.values())}
+
 
 @router.get("/executions/{execution_id}")
 def get_execution(execution_id: int, db: Session = Depends(get_db)) -> dict:
     row = db.scalar(select(Execution).options(selectinload(Execution.project), selectinload(Execution.tests), selectinload(Execution.observations)).where(Execution.id == execution_id))
     if row is None:
         raise HTTPException(404, "Execution not found")
-    return {"id": row.id, "project": row.project.slug, "framework": row.framework, "status": row.status, "summary": {"total": row.total, "passed": row.passed, "failed": row.failed, "skipped": row.skipped}, "tests": [{"name": t.name, "suite": t.suite, "status": t.status, "duration_ms": t.duration_ms, "error_message": t.error_message, "stack_trace": t.stack_trace} for t in row.tests], "observations": [{"source_type": o.source_type, "source_reference": o.source_reference, "original_filename": o.original_filename, "content_sha256": o.content_sha256} for o in row.observations]}
+    return {"id": row.id, "project": row.project.slug, "framework": row.framework, "status": row.status, "summary": {"total": row.total, "passed": row.passed, "failed": row.failed, "skipped": row.skipped, "unknown": row.unknown}, "tests": [{"name": t.name, "suite": t.suite, "status": t.status, "duration_ms": t.duration_ms, "error_message": t.error_message, "stack_trace": t.stack_trace} for t in row.tests], "observations": [{"source_type": o.source_type, "source_reference": o.source_reference, "original_filename": o.original_filename, "content_sha256": o.content_sha256} for o in row.observations]}
