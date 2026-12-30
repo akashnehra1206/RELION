@@ -53,7 +53,7 @@ def _request(url: str, *, expect_json: bool = True) -> Any:
         response = requests.get(
             url,
             headers={
-                "Accept": "application/vnd.github+json" if expect_json else "application/vnd.github+json",
+                "Accept": "application/vnd.github+json",
                 "Authorization": f"Bearer {token}",
                 "X-GitHub-Api-Version": "2022-11-28",
             },
