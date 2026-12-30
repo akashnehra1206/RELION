@@ -198,31 +198,41 @@ def quality_lab_failure_trends(
 
 @router.get("/quality-lab/data-inventory")
 def quality_lab_data_inventory(db: Session = Depends(get_db)) -> dict:
-    """Summarise execution data classes and lineage without changing stored records."""
-    rows = db.scalars(select(Execution).options(selectinload(Execution.project))).all()
+    """Summarise execution data classes and lineage with database-side aggregation."""
+    data_class_expr = func.coalesce(Execution.metadata_json["data_class"].as_string(), "legacy_unclassified")
+    environment_expr = func.coalesce(Execution.metadata_json["environment"].as_string(), "unknown")
+    origin_expr = func.coalesce(
+        Execution.metadata_json["data_origin"].as_string(),
+        Execution.metadata_json["source_type"].as_string(),
+        "unknown",
+    )
     classes = {"benchmark": 0, "synthetic": 0, "real": 0, "legacy_unclassified": 0}
-    environments: dict[str, int] = {}
-    origins: dict[str, int] = {}
-    projects: dict[str, dict] = {}
-    for row in rows:
-        metadata = row.metadata_json or {}
-        data_class = metadata.get("data_class", "legacy_unclassified")
-        data_class = data_class if data_class in classes else "legacy_unclassified"
-        environment = metadata.get("environment", "unknown")
-        origin = metadata.get("data_origin", metadata.get("source_type", "unknown"))
-        classes[data_class] += 1
-        environments[environment] = environments.get(environment, 0) + 1
-        origins[origin] = origins.get(origin, 0) + 1
-        project = projects.setdefault(row.project.slug, {"project": row.project.slug, "executions": 0, "tests": 0})
-        project["executions"] += 1
-        project["tests"] += row.total
+    for data_class, count in db.execute(
+        select(data_class_expr, func.count(Execution.id)).group_by(data_class_expr)
+    ):
+        classes[data_class if data_class in classes else "legacy_unclassified"] += count
+    environments = dict(db.execute(
+        select(environment_expr, func.count(Execution.id)).group_by(environment_expr)
+    ).all())
+    origins = dict(db.execute(
+        select(origin_expr, func.count(Execution.id)).group_by(origin_expr)
+    ).all())
+    project_rows = db.execute(
+        select(Project.slug, func.count(Execution.id), func.coalesce(func.sum(Execution.total), 0))
+        .join(Execution, Execution.project_id == Project.id)
+        .group_by(Project.slug)
+        .order_by(Project.slug)
+    ).all()
     return {
-        "total_executions": len(rows),
-        "total_tests": sum(row.total for row in rows),
+        "total_executions": sum(classes.values()),
+        "total_tests": db.scalar(select(func.coalesce(func.sum(Execution.total), 0))) or 0,
         "data_classes": classes,
         "environments": environments,
         "origins": origins,
-        "projects": list(projects.values()),
+        "projects": [
+            {"project": slug, "executions": executions, "tests": tests}
+            for slug, executions, tests in project_rows
+        ],
         "cleanup_safe": True,
         "cleanup_note": "Data class and provenance are tracked. No bulk deletion is performed by this endpoint.",
     }
