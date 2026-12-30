@@ -99,12 +99,26 @@ with history_tab:
         unsafe_allow_html=True,
     )
 
+    available_frameworks = ["selenium", "playwright", "cypress", "junit", "rest_assured"]
+    try:
+        framework_response = requests.get(
+            f"{api_url}/api/v1/executions", params={"limit": 200, "offset": 0}, timeout=20
+        )
+        framework_response.raise_for_status()
+        available_frameworks = sorted({
+            str(item.get("framework", "unknown")).strip()
+            for item in framework_response.json().get("items", [])
+            if item.get("framework")
+        }) or available_frameworks
+    except requests.RequestException:
+        pass
+
     with st.container(border=True):
         st.markdown("#### Explore your quality data")
         filter_cols = st.columns([1.2, 1, 1, 1, 1, 1, 1])
         project_filter = filter_cols[0].text_input("Project contains", placeholder="All projects", key="ql_project")
         framework_filter = filter_cols[1].selectbox(
-            "Framework", ["All", "selenium", "playwright", "cypress"], key="ql_framework"
+            "Framework", ["All", *available_frameworks], key="ql_framework"
         )
         status_filter = filter_cols[2].selectbox(
             "Execution status", ["All", "passed", "failed", "unknown"], key="ql_status"
@@ -221,45 +235,29 @@ with history_tab:
                     id_vars=["date"], value_vars=["passed", "failed", "skipped"],
                     var_name="Outcome", value_name="Tests",
                 )
-                if trend_frame["date"].nunique() == 1:
-                    trend_chart = (
-                        alt.Chart(trend_long)
-                        .mark_bar(cornerRadiusTopLeft=5, cornerRadiusTopRight=5, size=42)
-                        .encode(
-                            x=alt.X("Outcome:N", title=None, sort=["passed", "failed", "skipped"]),
-                            y=alt.Y("Tests:Q", title="Test cases", scale=alt.Scale(domainMin=0)),
-                            color=alt.Color(
-                                "Outcome:N",
-                                scale=alt.Scale(
-                                    domain=["passed", "failed", "skipped"],
-                                    range=["#22A06B", "#E05252", "#D6A84B"],
-                                ),
-                                legend=None,
-                            ),
-                            tooltip=["Outcome:N", "Tests:Q"],
-                        )
-                        .properties(height=285)
+                outcome_scale = alt.Scale(
+                    domain=["passed", "failed", "skipped"],
+                    range=["#20C997", "#F06464", "#F5C451"],
+                )
+                trend_chart = (
+                    alt.Chart(trend_long)
+                    .mark_line(point=alt.OverlayMarkDef(filled=True, size=85), strokeWidth=3, interpolate="monotone")
+                    .encode(
+                        x=alt.X("date:T", title=None, axis=alt.Axis(format="%d %b", labelAngle=0)),
+                        y=alt.Y("Tests:Q", title="Test cases", scale=alt.Scale(zero=True)),
+                        color=alt.Color("Outcome:N", scale=outcome_scale, legend=alt.Legend(orient="top", title=None)),
+                        tooltip=[
+                            alt.Tooltip("date:T", title="Run date"),
+                            alt.Tooltip("Outcome:N"),
+                            alt.Tooltip("Tests:Q", format=","),
+                        ],
                     )
-                    st.caption("Single-day snapshot. A trend line appears when multiple dates are available.")
-                else:
-                    trend_chart = (
-                        alt.Chart(trend_long)
-                        .mark_line(point=alt.OverlayMarkDef(filled=True, size=65), strokeWidth=3)
-                        .encode(
-                            x=alt.X("date:T", title=None),
-                            y=alt.Y("Tests:Q", title="Test cases", scale=alt.Scale(domainMin=0)),
-                            color=alt.Color(
-                                "Outcome:N",
-                                scale=alt.Scale(
-                                    domain=["passed", "failed", "skipped"],
-                                    range=["#22A06B", "#E05252", "#D6A84B"],
-                                ),
-                            ),
-                            tooltip=[alt.Tooltip("date:T", title="Date"), "Outcome:N", "Tests:Q"],
-                        )
-                        .properties(height=285)
-                        .interactive()
+                    .properties(
+                        height=300,
+                        title=alt.TitleParams("Quality movement", subtitle="Daily test outcomes across the selected execution set"),
                     )
+                    .interactive()
+                )
                 st.altair_chart(trend_chart, use_container_width=True)
             else:
                 st.info("No trend data is available for this selection.")
@@ -343,7 +341,6 @@ with history_tab:
             st.caption("Coverage is calculated from the execution records returned by the API.")
 
         st.divider()
-        st.divider()
         st.markdown("#### Recurring failure intelligence")
         st.caption("Similar failure evidence is grouped across executions and frameworks. Clusters are diagnostic hints, not confirmed root causes.")
         try:
@@ -391,7 +388,7 @@ with history_tab:
         try:
             trend_params = {
                 key: value for key, value in params.items()
-                if key in {"project", "framework", "branch", "date_from", "date_to"}
+                if key in {"project", "framework", "branch", "date_from", "date_to", "data_class", "environment"}
             }
             trend_response = requests.get(
                 f"{api_url}/api/v1/quality-lab/failure-trends",
@@ -409,11 +406,91 @@ with history_tab:
 
             daily = trend_data["trend"]["daily"]
             if daily:
-                trend_frame = pd.DataFrame(daily).set_index("date")
+                daily_frame = pd.DataFrame(daily)
+                daily_frame["date"] = pd.to_datetime(daily_frame["date"])
                 st.markdown("**Daily test outcomes**")
-                st.line_chart(trend_frame[["passed", "failed", "skipped", "unknown"]])
+                outcome_long = daily_frame.melt(
+                    id_vars=["date"],
+                    value_vars=["passed", "failed", "skipped", "unknown"],
+                    var_name="Outcome",
+                    value_name="Test cases",
+                )
+                outcome_colors = alt.Scale(
+                    domain=["passed", "failed", "skipped", "unknown"],
+                    range=["#20C997", "#F06464", "#F5C451", "#8292A8"],
+                )
+                outcome_area = (
+                    alt.Chart(outcome_long)
+                    .mark_area(opacity=0.16, interpolate="monotone")
+                    .encode(
+                        x=alt.X("date:T", title=None, axis=alt.Axis(format="%d %b", labelAngle=0)),
+                        y=alt.Y("Test cases:Q", title="Test cases", stack=None, scale=alt.Scale(zero=True)),
+                        color=alt.Color("Outcome:N", scale=outcome_colors, legend=alt.Legend(orient="top", title=None)),
+                        tooltip=[
+                            alt.Tooltip("date:T", title="Run date"),
+                            alt.Tooltip("Outcome:N"),
+                            alt.Tooltip("Test cases:Q", format=","),
+                        ],
+                    )
+                )
+                outcome_lines = (
+                    alt.Chart(outcome_long)
+                    .mark_line(point=alt.OverlayMarkDef(filled=True, size=75), strokeWidth=3, interpolate="monotone")
+                    .encode(
+                        x=alt.X("date:T", title=None, axis=alt.Axis(format="%d %b", labelAngle":=0)),
+                        y=alt.Y("Test cases:Q", title="Test cases", scale=alt.Scale(zero=True)),
+                        color=alt.Color("Outcome:N", scale=outcome_colors, legend=None),
+                        tooltip=[
+                            alt.Tooltip("date:T", title="Run date"),
+                            alt.Tooltip("Outcome:N"),
+                            alt.Tooltip("Test cases:Q", format=","),
+                        ],
+                    )
+                )
+                st.altair_chart(
+                    (outcome_area + outcome_lines).properties(
+                        height=330,
+                        title=alt.TitleParams("Execution outcomes over time", subtitle="Daily passed, failed, skipped and unclassified test cases"),
+                    ).interactive(),
+                    use_container_width=True,
+                )
+
                 st.markdown("**Daily pass rate**")
-                st.line_chart(trend_frame[["pass_rate"]])
+                rate_frame = daily_frame.dropna(subset=["pass_rate"]).copy()
+                if not rate_frame.empty:
+                    rate_frame["pass_rate"] = rate_frame["pass_rate"].astype(float)
+                    rate_line = (
+                        alt.Chart(rate_frame)
+                        .mark_line(color="#45A9FF", strokeWidth=3, interpolate="monotone")
+                        .encode(
+                            x=alt.X("date:T", title=None, axis=alt.Axis(format="%d %b", labelAngle=0)),
+                            y=alt.Y("pass_rate:Q", title="Pass rate", scale=alt.Scale(domain=[0, 100]), axis=alt.Axis(labelExpr="datum.value + '%'")),
+                            tooltip=[
+                                alt.Tooltip("date:T", title="Run date"),
+                                alt.Tooltip("pass_rate:Q", title="Pass rate", format=".1f%"),
+                                alt.Tooltip("executions:Q", title="Executions"),
+                                alt.Tooltip("passed:Q", title="Passed tests"),
+                                alt.Tooltip("failed:Q", title="Failed tests"),
+                            ],
+                        )
+                    )
+                    rate_points = (
+                        alt.Chart(rate_frame)
+                        .mark_circle(size=110, color="#45A9FF", stroke="#FFFFFF", strokeWidth=1.5)
+                        .encode(x="date:T", y="pass_rate:Q", tooltip=["date:T", alt.Tooltip("pass_rate:Q", format=".1f%")])
+                    )
+                    rate_target = alt.Chart(pd.DataFrame({"target": [80]})).mark_rule(
+                        color="#F5C451", strokeDash=[6, 4], opacity=0.8
+                    ).encode(y="target:Q")
+                    st.altair_chart(
+                        (rate_line + rate_points + rate_target).properties(
+                            height=300,
+                            title=alt.TitleParams("Daily pass-rate movement", subtitle="80% reference line. Hover over a point for run-level detail."),
+                        ).interactive(),
+                        use_container_width=True,
+                    )
+                else:
+                    st.info("Pass rate is unavailable because this window contains no passed or failed test outcomes.")
             else:
                 st.info("No trend data exists for the selected filters.")
 
