@@ -141,7 +141,7 @@ def test_actions_scan_does_not_advance_cursor_past_failed_run(monkeypatch):
         def ingest(db, **kwargs):
             calls.append(kwargs["run_id"])
             if kwargs["run_id"] == 12:
-                raise RuntimeError("artifact temporarily unavailable")
+                raise HTTPException(502, "artifact temporarily unavailable")
             return {"status": "ingested", "execution_id": kwargs["run_id"]}
 
         monkeypatch.setattr(discovery, "ingest_actions_artifact", ingest)
