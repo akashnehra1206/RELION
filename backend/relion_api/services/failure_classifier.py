@@ -36,7 +36,7 @@ _RULES: tuple[tuple[str, str, float, str, tuple[str, ...]], ...] = (
     ("performance", "PERF", 0.96, "An explicit response-time or latency threshold was exceeded.",
      (r"(?:response|latency|execution|load) time.{0,40}(?:exceed|over|greater|above)",
       r"(?:exceed|over|greater than|above).{0,40}\b\d+\s?ms\b",
-      r"performance threshold exceeded")),
+      r"performance threshold exceeded",\n      r"expected.{0,50}(?:response|latency|load).{0,30}(?:under|below|less than).{0,40}(?:received|got|was)")),
     ("locator_ui", "UI-LOCATOR", 0.95, "UI locator or element-interaction evidence was found.",
      (r"locator.{0,40}(?:not found|unable to find|timed out|strict mode violation)",
       r"(?:element|selector).{0,40}(?:not found|not visible|not interactable)",
