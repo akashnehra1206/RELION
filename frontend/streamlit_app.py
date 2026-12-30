@@ -309,6 +309,46 @@ with history_tab:
             st.caption("Coverage is calculated from the execution records returned by the API.")
 
         st.divider()
+        st.divider()
+        st.markdown("#### Recurring failure intelligence")
+        st.caption("Similar failure evidence is grouped across executions and frameworks. Clusters are diagnostic hints, not confirmed root causes.")
+        try:
+            cluster_params = {
+                key: value for key, value in params.items()
+                if key in {"project", "framework", "branch", "date_from", "date_to"}
+            }
+            cluster_response = requests.get(
+                f"{api_url}/api/v1/quality-lab/failure-clusters",
+                params=cluster_params,
+                timeout=30,
+            )
+            cluster_response.raise_for_status()
+            cluster_data = cluster_response.json()
+            cluster_kpis = st.columns(3)
+            cluster_kpis[0].metric("Failure clusters", cluster_data.get("total_clusters", 0))
+            cluster_kpis[1].metric("Failure occurrences", cluster_data.get("total_failures", 0))
+            cluster_kpis[2].metric("Clusters shown", len(cluster_data.get("items", [])))
+            if cluster_data.get("items"):
+                cluster_frame = pd.DataFrame(cluster_data["items"])
+                visible = [
+                    key for key in ["category", "occurrences", "affected_executions",
+                                    "sample_test", "frameworks", "latest_execution_at"]
+                    if key in cluster_frame.columns
+                ]
+                st.dataframe(cluster_frame[visible], use_container_width=True, hide_index=True)
+                for cluster in cluster_data["items"]:
+                    with st.expander(
+                        f"{cluster['category']} · {cluster['affected_executions']} executions · {cluster['sample_test']}"
+                    ):
+                        st.write(f"**Signature:** {cluster['signature']}")
+                        st.write(f"**Projects:** {', '.join(cluster['projects']) or 'N/A'}")
+                        st.write(f"**Affected tests:** {', '.join(cluster['affected_tests']) or 'N/A'}")
+                        st.code(cluster["sample_message"] or "No failure evidence captured.")
+            else:
+                st.info("No recurring failures were found in the selected execution window.")
+        except requests.RequestException as exc:
+            api_error("Could not load failure intelligence", exc)
+
         st.markdown("#### Execution explorer")
         st.caption(
             f"Showing {len(executions)} of {st.session_state.get('relion_execution_total', 0)} matching executions. "

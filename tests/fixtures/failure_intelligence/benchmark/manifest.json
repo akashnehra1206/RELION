@@ -1,0 +1,35 @@
+{
+  "manifest_version": "1.0",
+  "purpose": "REL-008 benchmark source tracking. Candidate sources are not imported benchmark records.",
+  "sources": [
+    {
+      "source_id": "forge",
+      "repository": "https://github.com/evoveotech/testreport-forge",
+      "commit": "b6f95f961ee31e6b753edb630b4efbd61f12274d",
+      "source_role": "artifact_corpus_candidate",
+      "license": "Apache-2.0",
+      "license_status": "verified_repository_license",
+      "acquisition_status": "sample_acquired",
+      "notes": "One authored JUnit XML example acquired and hash-pinned. Further test-ci-data artifacts require individual review."
+    }
+  ],
+  "records": [
+    {
+      "source_id": "forge",
+      "repository_url": "https://github.com/evoveotech/testreport-forge",
+      "commit_sha": "b6f95f961ee31e6b753edb630b4efbd61f12274d",
+      "path": "examples/multi-framework/cypress-junit.xml",
+      "local_path": "samples/forge/cypress-junit.xml",
+      "content_sha256": "a68b27b068229e862cdefb81582d85059be942af96d7e08354f65b1263fc31aa",
+      "format": "xml",
+      "framework": "cypress",
+      "source_kind": "authored_example",
+      "licence_review_status": "approved",
+      "sensitive_data_review_status": "approved",
+      "label_status": "unlabelled",
+      "primary_category": null,
+      "partition": "train",
+      "attribution": "Evoveo Smart Reporter, testreport-forge, Apache-2.0"
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "taxonomy_version": "1.0",
+  "categories": [
+    {
+      "id": "application_defect",
+      "description": "Incorrect application behaviour or business result.",
+      "signals": [
+        "wrong value",
+        "unexpected application state",
+        "server-side defect"
+      ]
+    },
+    {
+      "id": "locator_ui",
+      "description": "UI element lookup or interaction failure.",
+      "signals": [
+        "locator not found",
+        "stale element",
+        "element not visible",
+        "click interception"
+      ]
+    },
+    {
+      "id": "network_api",
+      "description": "Network, transport, service availability or API response failure.",
+      "signals": [
+        "HTTP 5xx",
+        "DNS",
+        "connection refused",
+        "socket",
+        "network timeout"
+      ]
+    },
+    {
+      "id": "environment",
+      "description": "Execution infrastructure, browser, driver or configuration failure.",
+      "signals": [
+        "browser-driver mismatch",
+        "missing dependency",
+        "service unavailable",
+        "configuration error"
+      ]
+    },
+    {
+      "id": "test_script",
+      "description": "Exception or defect in test automation code.",
+      "signals": [
+        "null reference",
+        "type error",
+        "test helper exception",
+        "invalid test operation"
+      ]
+    },
+    {
+      "id": "test_data",
+      "description": "Missing, invalid, duplicate or inconsistent test input/state.",
+      "signals": [
+        "missing fixture",
+        "invalid test record",
+        "duplicate data",
+        "unexpected test state"
+      ]
+    },
+    {
+      "id": "performance",
+      "description": "A measured operation exceeds an explicit performance threshold.",
+      "signals": [
+        "response time threshold exceeded",
+        "latency threshold exceeded"
+      ]
+    },
+    {
+      "id": "authentication",
+      "description": "Authentication or authorisation failure.",
+      "signals": [
+        "401",
+        "403",
+        "expired token",
+        "invalid credentials"
+      ]
+    },
+    {
+      "id": "assertion",
+      "description": "Expected-versus-actual assertion mismatch without stronger root-cause evidence.",
+      "signals": [
+        "assertion failed",
+        "expected actual mismatch"
+      ]
+    },
+    {
+      "id": "unknown",
+      "description": "Evidence is insufficient or conflicting.",
+      "signals": [
+        "empty failure message",
+        "unclassified exception"
+      ]
+    }
+  ],
+  "rules": {
+    "primary_category_required": true,
+    "secondary_signals_allowed": true,
+    "confidence_range": [
+      0,
+      1
+    ],
+    "preserve_original_failure_evidence": true,
+    "do_not_infer_root_cause_from_timeout_alone": true,
+    "unknown_is_valid": true
+  }
+}

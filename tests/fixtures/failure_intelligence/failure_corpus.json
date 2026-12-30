@@ -1,0 +1,97 @@
+{
+  "corpus_version": "1.0",
+  "description": "Synthetic RELION failure-intelligence fixtures. All names, messages and data are fictional.",
+  "reports": [
+    {
+      "case_id": "application_wrong_total",
+      "expected_category": "application_defect",
+      "framework": "playwright",
+      "status": "failed",
+      "tests": [{"name": "checkout calculates order total", "status": "failed", "error_message": "Expected total 125.00 but received 135.00", "stack_trace": "AssertionError: order total mismatch"}]
+    },
+    {
+      "case_id": "locator_not_found",
+      "expected_category": "locator_ui",
+      "framework": "cypress",
+      "status": "failed",
+      "tests": [{"name": "user opens account menu", "status": "failed", "error_message": "Timed out retrying: Expected to find element: [data-testid='account-menu']", "stack_trace": "CypressError: element not found"}]
+    },
+    {
+      "case_id": "stale_element",
+      "expected_category": "locator_ui",
+      "framework": "selenium",
+      "status": "failed",
+      "tests": [{"name": "user selects delivery address", "status": "failed", "error_message": "stale element reference: element is no longer attached to the DOM", "stack_trace": "org.openqa.selenium.StaleElementReferenceException"}]
+    },
+    {
+      "case_id": "api_server_error",
+      "expected_category": "network_api",
+      "framework": "playwright",
+      "status": "failed",
+      "tests": [{"name": "create customer through API", "status": "failed", "error_message": "Expected HTTP 201 but received 500", "stack_trace": "APIResponseError: Internal Server Error"}]
+    },
+    {
+      "case_id": "connection_timeout",
+      "expected_category": "network_api",
+      "framework": "rest_assured",
+      "status": "failed",
+      "tests": [{"name": "fetch account summary", "status": "failed", "error_message": "Connection timed out after 30000 ms", "stack_trace": "java.net.SocketTimeoutException: Read timed out"}]
+    },
+    {
+      "case_id": "browser_driver_mismatch",
+      "expected_category": "environment",
+      "framework": "selenium",
+      "status": "failed",
+      "tests": [{"name": "launch browser session", "status": "failed", "error_message": "This version of ChromeDriver only supports Chrome version 128", "stack_trace": "SessionNotCreatedException"}]
+    },
+    {
+      "case_id": "test_code_null_reference",
+      "expected_category": "test_script",
+      "framework": "selenium",
+      "status": "failed",
+      "tests": [{"name": "build test request", "status": "failed", "error_message": "Cannot read properties of undefined (reading 'id')", "stack_trace": "TypeError: Cannot read properties of undefined"}]
+    },
+    {
+      "case_id": "missing_test_data",
+      "expected_category": "test_data",
+      "framework": "cypress",
+      "status": "failed",
+      "tests": [{"name": "load seeded customer", "status": "failed", "error_message": "No customer record found for test reference QA-CUST-404", "stack_trace": "FixtureLookupError: customer fixture missing"}]
+    },
+    {
+      "case_id": "response_slow",
+      "expected_category": "performance",
+      "framework": "playwright",
+      "status": "failed",
+      "tests": [{"name": "load dashboard within threshold", "status": "failed", "error_message": "Expected response under 2000 ms but received 6430 ms", "stack_trace": "AssertionError: performance threshold exceeded"}]
+    },
+    {
+      "case_id": "authentication_expired",
+      "expected_category": "authentication",
+      "framework": "rest_assured",
+      "status": "failed",
+      "tests": [{"name": "get protected resource", "status": "failed", "error_message": "HTTP 401 Unauthorized: access token expired", "stack_trace": "AuthenticationException: token expired"}]
+    },
+    {
+      "case_id": "assertion_mismatch",
+      "expected_category": "assertion",
+      "framework": "junit",
+      "status": "failed",
+      "tests": [{"name": "verify account heading", "status": "failed", "error_message": "expected:<Logon> but was:<Sign in or create an account>", "stack_trace": "org.junit.ComparisonFailure"}]
+    },
+    {
+      "case_id": "unknown_incomplete",
+      "expected_category": "unknown",
+      "framework": "unknown",
+      "status": "failed",
+      "tests": [{"name": "unnamed test", "status": "failed", "error_message": "", "stack_trace": ""}]
+    },
+    {
+      "case_id": "passing_control",
+      "expected_category": null,
+      "framework": "playwright",
+      "status": "passed",
+      "tests": [{"name": "health endpoint responds", "status": "passed", "error_message": null, "stack_trace": null}]
+    }
+  ]
+}
