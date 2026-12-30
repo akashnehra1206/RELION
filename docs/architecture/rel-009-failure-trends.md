@@ -63,7 +63,7 @@ Add a Failure Trends and Flakiness section to Quality Lab:
 - Empty data returns stable empty structures and null rates.
 - No source evidence is mutated and no database schema migration is introduced.
 
-## Implementation sequence
+## Current implementation notes\n- The deterministic service and API response expose the exact policy thresholds and per-execution history.\n- The first UI slice uses Streamlit native line charts and a candidate evidence table.\n- Trend calculations are performed in application memory after applying the existing execution filters; performance must be measured before widening the default analysis window.\n\n## Implementation sequence
 1. Add this architecture and decision record.
 2. Implement pure deterministic trend and flakiness aggregation service.
 3. Add service tests covering thresholds, identity, transitions, rate calculations, duplicates and empty data.
