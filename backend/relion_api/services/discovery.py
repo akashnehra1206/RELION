@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from relion_api.db.models import RepositoryIntegration
@@ -111,7 +112,7 @@ def scan_repositories(db: Session) -> dict:
                             project=item.project_slug,
                             framework=item.framework,
                         )
-                    except Exception as exc:  # noqa: BLE001 - isolate failures per repository/run
+                    except (HTTPException, SQLAlchemyError, ValueError, TypeError, KeyError) as exc:
                         db.rollback()
                         results.append(
                             {
@@ -165,7 +166,7 @@ def scan_repositories(db: Session) -> dict:
                     results.append(
                         {"integration_id": item.id, "status": "no_report_change"}
                     )
-        except Exception as exc:
+        except (HTTPException, SQLAlchemyError, ValueError, TypeError, KeyError) as exc:
             db.rollback()
             results.append(
                 {
