@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 from typing import Any
-from xml.etree import ElementTree
+from defusedxml import ElementTree
 
 ALLOWED_FORMATS = {"json", "xml", "trx"}
 ALLOWED_SOURCE_KINDS = {"observed_ci", "authored_example", "synthetic"}
