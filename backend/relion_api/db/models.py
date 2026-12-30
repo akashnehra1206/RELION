@@ -66,3 +66,21 @@ class IngestionObservation(Base):
     content_sha256: Mapped[str] = mapped_column(String(64), index=True)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     execution: Mapped[Execution] = relationship(back_populates="observations")
+
+
+class RepositoryIntegration(Base):
+    __tablename__ = "repository_integrations"
+    __table_args__ = (UniqueConstraint("repository", "source_type", name="uq_repo_integration_source"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    repository: Mapped[str] = mapped_column(String(200))
+    project_slug: Mapped[str] = mapped_column(String(120))
+    framework: Mapped[str] = mapped_column(String(80))
+    source_type: Mapped[str] = mapped_column(String(20))
+    report_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    artifact_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    branch: Mapped[str] = mapped_column(String(255), default="main")
+    enabled: Mapped[bool] = mapped_column(default=True)
+    last_run_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_commit_sha: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
