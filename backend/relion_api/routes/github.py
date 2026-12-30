@@ -48,6 +48,10 @@ class RepositoryRegistrationRequest(BaseModel):
     artifact_name: str | None = Field(default=None, max_length=200)
 
 
+class IntegrationStatusRequest(BaseModel):
+    enabled: bool
+
+
 @router.post("/actions/ingest")
 def ingest_github_actions_artifact(request: ActionsArtifactRequest, db: Session = Depends(get_db),
     ingestion_key: str | None = Header(default=None, alias="X-RELION-GITHUB-INGESTION-KEY")) -> dict:
@@ -85,6 +89,19 @@ def list_discovery_repositories(db: Session = Depends(get_db),
         "framework": x.framework, "source_type": x.source_type, "branch": x.branch,
         "enabled": x.enabled, "last_run_id": x.last_run_id, "last_commit_sha": x.last_commit_sha,
         "last_checked_at": x.last_checked_at.isoformat() if x.last_checked_at else None} for x in items]}
+
+
+@router.patch("/discovery/repositories/{integration_id}")
+def set_discovery_repository_status(integration_id: int, request: IntegrationStatusRequest,
+    db: Session = Depends(get_db),
+    ingestion_key: str | None = Header(default=None, alias="X-RELION-GITHUB-INGESTION-KEY")) -> dict:
+    _authorize_github_ingestion(ingestion_key)
+    item = db.get(RepositoryIntegration, integration_id)
+    if item is None:
+        raise HTTPException(404, "Repository integration not found.")
+    item.enabled = request.enabled
+    db.commit()
+    return {"id": item.id, "enabled": item.enabled}
 
 
 @router.post("/discovery/scan")
