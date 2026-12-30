@@ -115,6 +115,17 @@ def test_repository_report_ingestion_is_pinned_to_commit_and_deduplicates(monkey
         assert execution.commit_sha == sha
         assert observation.source_type == SourceType.GITHUB_REPOSITORY.value
         assert observation.source_reference.endswith(f"/blob/{sha}/mochawesome-report/mochawesome.json")
+        duplicate = github_ingestion.ingest_repository_report(
+            db,
+            repository="akashnehra1206/Cypress-Automation",
+            commit_sha=sha,
+            path="mochawesome-report/mochawesome.json",
+            project="cypress-sample",
+            framework="cypress",
+        )
+        assert duplicate["status"] == "duplicate"
+        assert len(db.scalars(select(Execution)).all()) == 1
+        assert len(db.scalars(select(IngestionObservation)).all()) == 1
 
 
 def test_repository_report_rejects_branch_name_instead_of_commit_sha(monkeypatch):
