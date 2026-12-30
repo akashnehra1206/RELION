@@ -25,9 +25,7 @@ with upload_tab:
     st.subheader("Report ingestion")
     st.write("Upload a JSON or JUnit XML report. Preview it, then persist the execution in MySQL.")
     uploaded = st.file_uploader("Choose a test report", type=["json", "xml"])
-    upload_class_col, upload_env_col = st.columns(2)
-    upload_data_class = upload_class_col.selectbox("Data classification", ["real", "synthetic", "benchmark"], help="Non-real classes require RELION_ALLOW_NON_REAL_INGESTION=true on the API.")
-    upload_environment = upload_env_col.selectbox("Environment", ["development", "staging", "production"])
+    upload_data_class = st.selectbox("Data classification", ["real", "synthetic", "benchmark"], help="Non-real classes require RELION_ALLOW_NON_REAL_INGESTION=true on the API. Environment is assigned by the API deployment configuration.")
     if uploaded:
         preview_col, save_col = st.columns(2)
         if preview_col.button("Preview report"):
@@ -56,7 +54,7 @@ with upload_tab:
                     response = requests.post(
                         f"{api_url}/api/v1/ingestions",
                         files={"file": (uploaded.name, st.session_state["relion_upload_bytes"], uploaded.type or "application/octet-stream")},
-                        data={"data_class": upload_data_class, "environment": upload_environment},
+                        data={"data_class": upload_data_class},
                         timeout=60,
                     )
                     response.raise_for_status()
@@ -103,7 +101,7 @@ with history_tab:
 
     with st.container(border=True):
         st.markdown("#### Explore your quality data")
-        filter_cols = st.columns([1.25, 1, 1, 1, 1, 1])
+        filter_cols = st.columns([1.2, 1, 1, 1, 1, 1, 1])
         project_filter = filter_cols[0].text_input("Project contains", placeholder="All projects", key="ql_project")
         framework_filter = filter_cols[1].selectbox(
             "Framework", ["All", "selenium", "playwright", "cypress"], key="ql_framework"
@@ -112,8 +110,9 @@ with history_tab:
             "Execution status", ["All", "passed", "failed", "unknown"], key="ql_status"
         )
         data_class_filter = filter_cols[3].selectbox("Data class", ["All", "real", "synthetic", "benchmark", "legacy_unclassified"], key="ql_data_class")
-        branch_filter = filter_cols[4].text_input("Branch", placeholder="All branches", key="ql_branch")
-        days_filter = filter_cols[5].selectbox(
+        environment_filter = filter_cols[4].selectbox("Environment", ["All", "development", "staging", "production", "unknown"], key="ql_environment")
+        branch_filter = filter_cols[5].text_input("Branch", placeholder="All branches", key="ql_branch")
+        days_filter = filter_cols[6].selectbox(
             "Time window", ["7 days", "30 days", "90 days", "All time"], index=3, key="ql_period"
         )
         load_col, reset_col = st.columns([1, 5])
@@ -123,7 +122,7 @@ with history_tab:
     if reset_filters:
         for key in ("ql_project", "ql_branch"):
             st.session_state[key] = ""
-        for key, value in (("ql_framework", "All"), ("ql_status", "All"), ("ql_data_class", "All"), ("ql_period", "All time")):
+        for key, value in (("ql_framework", "All"), ("ql_status", "All"), ("ql_data_class", "All"), ("ql_environment", "All"), ("ql_period", "All time")):
             st.session_state[key] = value
         st.rerun()
 
@@ -139,6 +138,8 @@ with history_tab:
         params["branch"] = branch_filter.strip()
     if data_class_filter != "All":
         params["data_class"] = data_class_filter
+    if environment_filter != "All":
+        params["environment"] = environment_filter
     if period_days:
         params["date_from"] = (date.today() - timedelta(days=period_days - 1)).isoformat()
         params["date_to"] = date.today().isoformat()
