@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+
 from relion_api.routes import executions, github, health, ingestion
 from relion_api.services.scheduler import start_discovery_scheduler, stop_discovery_scheduler
 

@@ -1,5 +1,5 @@
 import hashlib
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from defusedxml import ElementTree as ET
@@ -21,8 +21,8 @@ def _parse_datetime(value: Any) -> datetime | None:
     if not value:
         return None
     try:
-        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+        parsed = datetime.fromisoformat(str(value))
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
     except (ValueError, TypeError):
         return None
 
@@ -94,7 +94,7 @@ def _normalise_envelope_json(payload: dict, filename: str) -> ReportEnvelope:
         "framework": payload.get("framework") or "unknown",
         "execution_id": str(payload["execution_id"]),
         "source_type": payload.get("source_type", SourceType.MANUAL_UPLOAD),
-        "generated_at": _parse_datetime(payload.get("generated_at")) or datetime.now(timezone.utc),
+        "generated_at": _parse_datetime(payload.get("generated_at")) or datetime.now(UTC),
         "started_at": _parse_datetime(payload.get("started_at")),
         "duration_ms": payload.get("duration_ms"),
         "branch": payload.get("branch"),
@@ -195,7 +195,7 @@ def normalize_json_report(payload: dict, filename: str) -> ReportEnvelope:
         framework=payload.get("framework") or "cypress",
         execution_id=execution_id,
         source_type=SourceType.MANUAL_UPLOAD,
-        generated_at=_parse_datetime(stats.get("end")) or datetime.now(timezone.utc),
+        generated_at=_parse_datetime(stats.get("end")) or datetime.now(UTC),
         started_at=started_at,
         duration_ms=int(stats["duration"]) if stats.get("duration") is not None else None,
         original_filename=filename,

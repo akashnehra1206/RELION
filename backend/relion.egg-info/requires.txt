@@ -1,0 +1,17 @@
+fastapi<1,>=0.115
+uvicorn[standard]<1,>=0.30
+pydantic<3,>=2.8
+python-multipart>=0.0.9
+streamlit<2,>=1.38
+sqlalchemy<3,>=2.0
+pymysql<2,>=1.1
+defusedxml<1,>=0.7
+python-dotenv<2,>=1
+requests<3,>=2.32
+alembic<2,>=1.13
+apscheduler<4,>=3.10
+
+[dev]
+pytest<9,>=8
+httpx<1,>=0.27
+ruff<1,>=0.6

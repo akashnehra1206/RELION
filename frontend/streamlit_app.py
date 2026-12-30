@@ -1,4 +1,3 @@
-import os
 
 import requests
 import streamlit as st
@@ -63,19 +62,344 @@ with upload_tab:
         st.info("Choose a JSON or JUnit XML report to begin.")
 
 with history_tab:
-    st.subheader("Recent executions")
-    if st.button("Refresh execution history"):
+    from datetime import date, timedelta
+
+    import altair as alt
+    import pandas as pd
+
+    st.markdown(
+        """
+        <style>
+        .quality-hero {
+            padding: 1.25rem 1.4rem;
+            border: 1px solid rgba(128,128,128,.22);
+            border-radius: 16px;
+            background: linear-gradient(120deg, rgba(35,87,130,.20), rgba(92,64,145,.12));
+            margin-bottom: 1rem;
+        }
+        .quality-kicker {
+            font-size: .76rem; letter-spacing: .12em; text-transform: uppercase;
+            color: #8bb9e8; font-weight: 700;
+        }
+        .quality-hero h2 { margin: .25rem 0 .35rem 0; }
+        .quality-hero p { margin: 0; opacity: .78; }
+        </style>
+        <div class="quality-hero">
+          <div class="quality-kicker">RELION / INTELLIGENCE</div>
+          <h2>Quality Lab</h2>
+          <p>One view of automation health across projects, frameworks and executions.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    with st.container(border=True):
+        st.markdown("#### Explore your quality data")
+        filter_cols = st.columns([1.35, 1, 1, 1, 1])
+        project_filter = filter_cols[0].text_input("Project contains", placeholder="All projects", key="ql_project")
+        framework_filter = filter_cols[1].selectbox(
+            "Framework", ["All", "selenium", "playwright", "cypress"], key="ql_framework"
+        )
+        status_filter = filter_cols[2].selectbox(
+            "Execution status", ["All", "passed", "failed", "unknown"], key="ql_status"
+        )
+        branch_filter = filter_cols[3].text_input("Branch", placeholder="All branches", key="ql_branch")
+        days_filter = filter_cols[4].selectbox(
+            "Time window", ["7 days", "30 days", "90 days", "All time"], index=3, key="ql_period"
+        )
+        load_col, reset_col = st.columns([1, 5])
+        load_quality = load_col.button("↻  Refresh analytics", type="primary", use_container_width=True)
+        reset_filters = reset_col.button("Clear filters", use_container_width=False)
+
+    if reset_filters:
+        for key in ("ql_project", "ql_branch"):
+            st.session_state[key] = ""
+        for key, value in (("ql_framework", "All"), ("ql_status", "All"), ("ql_period", "All time")):
+            st.session_state[key] = value
+        st.rerun()
+
+    period_days = {"7 days": 7, "30 days": 30, "90 days": 90}.get(days_filter)
+    params = {}
+    if project_filter.strip():
+        params["project"] = project_filter.strip()
+    if framework_filter != "All":
+        params["framework"] = framework_filter
+    if status_filter != "All":
+        params["status"] = status_filter
+    if branch_filter.strip():
+        params["branch"] = branch_filter.strip()
+    if period_days:
+        params["date_from"] = (date.today() - timedelta(days=period_days - 1)).isoformat()
+        params["date_to"] = date.today().isoformat()
+
+    if load_quality or "relion_quality_overview" not in st.session_state:
         try:
-            response = requests.get(f"{api_url}/api/v1/executions", timeout=20)
-            response.raise_for_status()
-            st.session_state["relion_executions"] = response.json()["items"]
+            overview_response = requests.get(
+                f"{api_url}/api/v1/quality-lab/overview", params=params, timeout=30
+            )
+            overview_response.raise_for_status()
+            executions_response = requests.get(
+                f"{api_url}/api/v1/executions",
+                params={**params, "limit": 100, "offset": 0},
+                timeout=30,
+            )
+            executions_response.raise_for_status()
+            st.session_state["relion_quality_overview"] = overview_response.json()
+            st.session_state["relion_executions"] = executions_response.json()["items"]
+            st.session_state["relion_execution_total"] = executions_response.json()["total"]
+            st.session_state["relion_quality_params"] = params
+            st.session_state.pop("relion_execution_detail", None)
         except requests.RequestException as exc:
-            api_error("Could not load execution history", exc)
+            api_error("Could not load Quality Lab", exc)
+
+    overview = st.session_state.get("relion_quality_overview")
     executions = st.session_state.get("relion_executions", [])
-    if executions:
-        st.dataframe(executions, use_container_width=True, hide_index=True)
+    if overview:
+        summary = overview.get("summary", {})
+        passed = int(summary.get("passed", 0) or 0)
+        failed = int(summary.get("failed", 0) or 0)
+        skipped = int(summary.get("skipped", 0) or 0)
+        total_tests = int(summary.get("tests", 0) or 0)
+        pass_rate = summary.get("pass_rate")
+
+        st.markdown("#### Quality at a glance")
+        kpis = st.columns(5)
+        kpis[0].metric("Executions", summary.get("executions", 0), help="Number of matching automation runs.")
+        kpis[1].metric("Test cases", total_tests, help="Total test outcomes across matching executions.")
+        kpis[2].metric("Passed", passed, help="Test cases that passed.")
+        kpis[3].metric("Failed", failed, help="Test cases that failed.")
+        kpis[4].metric("Pass rate", f"{pass_rate:.1f}%" if pass_rate is not None else "N/A")
+
+        if total_tests:
+            st.progress(min(max(passed / total_tests, 0.0), 1.0), text=f"{passed} of {total_tests} tests passed")
+        else:
+            st.info("No test outcomes are available for the selected filters.")
+
+        st.divider()
+        trend = overview.get("daily_trend", [])
+        trend_col, status_col = st.columns([1.7, 1], gap="large")
+        with trend_col:
+            st.markdown("#### Execution quality trend")
+            if trend:
+                trend_frame = pd.DataFrame(trend)
+                trend_frame["date"] = pd.to_datetime(trend_frame["date"])
+                trend_long = trend_frame.melt(
+                    id_vars=["date"], value_vars=["passed", "failed", "skipped"],
+                    var_name="Outcome", value_name="Tests",
+                )
+                if trend_frame["date"].nunique() == 1:
+                    trend_chart = (
+                        alt.Chart(trend_long)
+                        .mark_bar(cornerRadiusTopLeft=5, cornerRadiusTopRight=5, size=42)
+                        .encode(
+                            x=alt.X("Outcome:N", title=None, sort=["passed", "failed", "skipped"]),
+                            y=alt.Y("Tests:Q", title="Test cases", scale=alt.Scale(domainMin=0)),
+                            color=alt.Color(
+                                "Outcome:N",
+                                scale=alt.Scale(
+                                    domain=["passed", "failed", "skipped"],
+                                    range=["#22A06B", "#E05252", "#D6A84B"],
+                                ),
+                                legend=None,
+                            ),
+                            tooltip=["Outcome:N", "Tests:Q"],
+                        )
+                        .properties(height=285)
+                    )
+                    st.caption("Single-day snapshot. A trend line appears when multiple dates are available.")
+                else:
+                    trend_chart = (
+                        alt.Chart(trend_long)
+                        .mark_line(point=alt.OverlayMarkDef(filled=True, size=65), strokeWidth=3)
+                        .encode(
+                            x=alt.X("date:T", title=None),
+                            y=alt.Y("Tests:Q", title="Test cases", scale=alt.Scale(domainMin=0)),
+                            color=alt.Color(
+                                "Outcome:N",
+                                scale=alt.Scale(
+                                    domain=["passed", "failed", "skipped"],
+                                    range=["#22A06B", "#E05252", "#D6A84B"],
+                                ),
+                            ),
+                            tooltip=[alt.Tooltip("date:T", title="Date"), "Outcome:N", "Tests:Q"],
+                        )
+                        .properties(height=285)
+                        .interactive()
+                    )
+                st.altair_chart(trend_chart, use_container_width=True)
+            else:
+                st.info("No trend data is available for this selection.")
+        with status_col:
+            st.markdown("#### Test outcome mix")
+            outcome_data = pd.DataFrame(
+                [{"Outcome": "Passed", "Tests": passed},
+                 {"Outcome": "Failed", "Tests": failed},
+                 {"Outcome": "Skipped", "Tests": skipped}]
+            )
+            outcome_data = outcome_data[outcome_data["Tests"] > 0]
+            if not outcome_data.empty:
+                outcome_chart = (
+                    alt.Chart(outcome_data)
+                    .mark_arc(innerRadius=68, outerRadius=112, cornerRadius=4)
+                    .encode(
+                        theta=alt.Theta("Tests:Q"),
+                        color=alt.Color(
+                            "Outcome:N",
+                            scale=alt.Scale(
+                                domain=["Passed", "Failed", "Skipped"],
+                                range=["#22A06B", "#E05252", "#D6A84B"],
+                            ),
+                            legend=alt.Legend(orient="bottom", title=None),
+                        ),
+                        tooltip=["Outcome:N", "Tests:Q"],
+                    )
+                    .properties(height=285)
+                )
+                st.altair_chart(outcome_chart, use_container_width=True)
+            else:
+                st.caption("Outcome distribution will appear when test results are available.")
+
+        st.divider()
+        left_col, right_col = st.columns([1.25, 1], gap="large")
+        with left_col:
+            st.markdown("#### Framework performance")
+            if executions:
+                framework_frame = pd.DataFrame(executions)
+                if {"framework", "passed", "failed", "skipped"}.issubset(framework_frame.columns):
+                    framework_frame = framework_frame.groupby("framework", dropna=False)[
+                        ["passed", "failed", "skipped"]
+                    ].sum().reset_index()
+                    framework_long = framework_frame.melt(
+                        id_vars=["framework"], var_name="Outcome", value_name="Tests"
+                    )
+                    framework_chart = (
+                        alt.Chart(framework_long)
+                        .mark_bar(cornerRadius=4)
+                        .encode(
+                            x=alt.X("framework:N", title=None),
+                            y=alt.Y("sum(Tests):Q", title="Test cases", stack="zero", scale=alt.Scale(domainMin=0)),
+                            color=alt.Color(
+                                "Outcome:N",
+                                scale=alt.Scale(
+                                    domain=["passed", "failed", "skipped"],
+                                    range=["#22A06B", "#E05252", "#D6A84B"],
+                                ),
+                                legend=alt.Legend(title="Outcome", orient="bottom"),
+                            ),
+                            order=alt.Order("Outcome:N", sort="ascending"),
+                            tooltip=[
+                                alt.Tooltip("framework:N", title="Framework"),
+                                alt.Tooltip("Outcome:N", title="Outcome"),
+                                alt.Tooltip("sum(Tests):Q", title="Test cases"),
+                            ],
+                        )
+                        .properties(height=270)
+                        .interactive()
+                    )
+                    st.altair_chart(framework_chart, use_container_width=True)
+                else:
+                    st.caption("Framework outcome fields are not available.")
+            else:
+                st.caption("No framework records match the selected filters.")
+        with right_col:
+            st.markdown("#### Data coverage")
+            st.metric("Frameworks represented", len({item.get("framework", "unknown") for item in executions}))
+            st.metric("Projects represented", len({item.get("project", "unknown") for item in executions}))
+            st.metric("Executions returned", len(executions), help="The table below shows up to 100 matching executions.")
+            st.caption("Coverage is calculated from the execution records returned by the API.")
+
+        st.divider()
+        st.markdown("#### Execution explorer")
+        st.caption(
+            f"Showing {len(executions)} of {st.session_state.get('relion_execution_total', 0)} matching executions. "
+            "Select a run below to inspect its test-level details."
+        )
+        if executions:
+            display_columns = [
+                column for column in
+                ["id", "project", "framework", "status", "total", "passed", "failed",
+                 "skipped", "branch", "created_at", "duration_ms"]
+                if column in pd.DataFrame(executions).columns
+            ]
+            execution_frame = pd.DataFrame(executions)[display_columns]
+            st.dataframe(
+                execution_frame,
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "id": st.column_config.NumberColumn("Run ID", format="#%d"),
+                    "status": st.column_config.TextColumn("Status"),
+                    "duration_ms": st.column_config.NumberColumn("Duration (ms)", format="%d ms"),
+                    "created_at": st.column_config.DatetimeColumn("Created at", format="YYYY-MM-DD HH:mm"),
+                },
+            )
+            choices = {
+                f"#{item['id']} · {item['project']} · {item['framework']} · {item['status']}":
+                item["id"] for item in executions
+            }
+            selected_execution = st.selectbox("Choose an execution to inspect", list(choices))
+            if st.button("Open test details", type="primary"):
+                try:
+                    response = requests.get(
+                        f"{api_url}/api/v1/executions/{choices[selected_execution]}", timeout=30
+                    )
+                    response.raise_for_status()
+                    st.session_state["relion_execution_detail"] = response.json()
+                except requests.RequestException as exc:
+                    api_error("Could not load execution details", exc)
+            detail = st.session_state.get("relion_execution_detail")
+            if detail and detail.get("id") == choices[selected_execution]:
+                st.markdown(f"##### Execution #{detail['id']} · {detail['project']}")
+                detail_summary = detail.get("summary", {})
+                detail_kpis = st.columns(5)
+                for column, label in zip(
+                    detail_kpis, ["total", "passed", "failed", "skipped", "unknown"]
+                ):
+                    column.metric(label.title(), detail_summary.get(label, 0))
+
+                test_rows = detail.get("tests", [])
+                if test_rows:
+                    test_frame = pd.DataFrame(test_rows)
+                    visible_columns = [
+                        column for column in
+                        ["name", "suite", "status", "duration_ms", "error_message"]
+                        if column in test_frame.columns
+                    ]
+                    st.dataframe(
+                        test_frame[visible_columns],
+                        use_container_width=True,
+                        hide_index=True,
+                        column_config={
+                            "name": st.column_config.TextColumn("Test case", width="large"),
+                            "suite": st.column_config.TextColumn("Suite", width="large"),
+                            "status": st.column_config.TextColumn("Result", width="small"),
+                            "duration_ms": st.column_config.NumberColumn("Duration", format="%d ms"),
+                            "error_message": st.column_config.TextColumn("Failure message", width="large"),
+                        },
+                    )
+                    failed_tests = [test for test in test_rows if test.get("status") == "failed"]
+                    for index, test in enumerate(failed_tests, start=1):
+                        with st.expander(f"Failure {index}: {test.get('name', 'Unnamed test')}"):
+                            st.markdown("**Failure message**")
+                            st.code(test.get("error_message") or "No error message captured.")
+                            if test.get("stack_trace"):
+                                st.markdown("**Stack trace**")
+                                st.code(test["stack_trace"], language="text")
+                else:
+                    st.caption("No test-level detail was returned for this execution.")
+
+                observations = detail.get("observations", [])
+                if observations:
+                    with st.expander(f"Ingestion provenance ({len(observations)})"):
+                        st.dataframe(
+                            pd.DataFrame(observations),
+                            use_container_width=True,
+                            hide_index=True,
+                        )
+        else:
+            st.info("No executions match the selected filters. Clear filters or widen the time window.")
     else:
-        st.caption("No executions loaded yet. Refresh to query the API.")
+        st.info("Quality Lab data has not been loaded yet. Click Refresh analytics to load the latest results.")
 
 with discovery_tab:
     st.subheader("GitHub repository integrations")

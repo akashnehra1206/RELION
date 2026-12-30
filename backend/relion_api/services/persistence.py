@@ -1,9 +1,12 @@
 import hashlib
+
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
 from relion_api.contracts.report import ReportEnvelope
 from relion_api.db.models import Execution, IngestionObservation, Project, TestResultRecord
+
 
 def report_fingerprint(report: ReportEnvelope, content_sha256: str) -> str:
     identity = "|".join([report.project, report.framework, report.execution_id, report.commit or "", content_sha256])
