@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime
 
 from relion_api.db.base import Base
 from relion_api.db.models import Execution, Project, TestResultRecord as DBTestResultRecord
-from relion_api.routes.executions import get_execution, list_executions, quality_lab_overview
+from relion_api.routes.executions import (get_execution, list_executions, quality_lab_overview, quality_lab_failure_clusters)
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -160,3 +160,31 @@ def test_get_execution_returns_test_failure_details_and_provenance():
         }]
         assert result["observations"] == []
 
+
+
+
+def test_failure_clusters_endpoint_groups_repeated_failures_across_frameworks():
+    with _db() as db:
+        project = Project(slug="web", display_name="Web")
+        db.add(project)
+        db.flush()
+        first = _execution(db, project, "playwright", "failed", "main",
+                           datetime(2026, 12, 29, tzinfo=UTC), 1, 0, 1, 0)
+        second = _execution(db, project, "cypress", "failed", "main",
+                            datetime(2026, 12, 30, tzinfo=UTC), 1, 0, 1, 0)
+        db.flush()
+        db.add_all([
+            DBTestResultRecord(execution_id=first.id, name="checkout", status="failed",
+                               error_message="HTTP 500 returned for request 123"),
+            DBTestResultRecord(execution_id=second.id, name="checkout retry", status="failed",
+                               error_message="HTTP 500 returned for request 456"),
+        ])
+        db.commit()
+        result = quality_lab_failure_clusters(
+            project="web", framework=None, branch="main", date_from=None,
+            date_to=None, limit=50, db=db,
+        )
+        assert result["total_clusters"] == 1
+        assert result["total_failures"] == 2
+        assert result["items"][0]["affected_executions"] == 2
+        assert set(result["items"][0]["frameworks"]) == {"playwright", "cypress"}
