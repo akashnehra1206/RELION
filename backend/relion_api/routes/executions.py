@@ -110,8 +110,8 @@ def quality_lab_overview(
     branch: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
-    data_class: str | None = Query(default=None, pattern="^(real|synthetic|benchmark|legacy_unclassified)$"),
-    environment: str | None = Query(default=None, pattern="^(development|staging|production|unknown)$"),
+    data_class: Annotated[str | None, Query(pattern="^(real|synthetic|benchmark|legacy_unclassified)$")] = None,
+    environment: Annotated[str | None, Query(pattern="^(development|staging|production|unknown)$")] = None,
     db: Session = Depends(get_db),
 ) -> dict:
     query = _filters(project, framework, status, branch, date_from, date_to, data_class, environment)
@@ -146,8 +146,8 @@ def quality_lab_failure_clusters(
     branch: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
-    data_class: str | None = Query(default=None, pattern="^(real|synthetic|benchmark|legacy_unclassified)$"),
-    environment: str | None = Query(default=None, pattern="^(development|staging|production|unknown)$"),
+    data_class: Annotated[str | None, Query(pattern="^(real|synthetic|benchmark|legacy_unclassified)$")] = None,
+    environment: Annotated[str | None, Query(pattern="^(development|staging|production|unknown)$")] = None,
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -174,8 +174,8 @@ def quality_lab_failure_trends(
     branch: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
-    data_class: str | None = Query(default=None, pattern="^(real|synthetic|benchmark|legacy_unclassified)$"),
-    environment: str | None = Query(default=None, pattern="^(development|staging|production|unknown)$"),
+    data_class: Annotated[str | None, Query(pattern="^(real|synthetic|benchmark|legacy_unclassified)$")] = None,
+    environment: Annotated[str | None, Query(pattern="^(development|staging|production|unknown)$")] = None,
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
 ) -> dict:
