@@ -20,7 +20,7 @@ def _authorize_github_ingestion(supplied_key: str | None) -> None:
 
 
 class ActionsArtifactRequest(BaseModel):
-    repository: str = Field(min_length=3, max_length=200)
+    repository: str = Field(min_length=3, max_length=100)
     run_id: int = Field(gt=0)
     artifact_name: str | None = None
     project: str | None = None
@@ -30,7 +30,7 @@ class ActionsArtifactRequest(BaseModel):
 class RepositoryReportRequest(BaseModel):
     repository: str = Field(min_length=3, max_length=200)
     commit_sha: str = Field(min_length=40, max_length=40)
-    path: str = Field(min_length=1, max_length=500)
+    path: str = Field(min_length=1, max_length=300)
     project: str | None = None
     framework: str | None = None
 
