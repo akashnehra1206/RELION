@@ -33,6 +33,7 @@ def persist_report(db: Session, report: ReportEnvelope, content: bytes) -> tuple
     metadata.setdefault("data_class", "real")
     metadata.setdefault("environment", os.getenv("RELION_ENVIRONMENT", "development"))
     metadata.setdefault("data_origin", report.source_type.value)
+    metadata.setdefault("source_type", report.source_type.value)
     status = "failed" if summary.failed else ("passed" if summary.total and summary.passed == summary.total else "unknown")
     execution = Execution(project_id=project.id, fingerprint=fingerprint, external_execution_id=report.execution_id,
         framework=report.framework, schema_version=report.schema_version, status=status,
