@@ -3,6 +3,8 @@ import io
 import json
 import zipfile
 
+import pytest
+from fastapi import HTTPException
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
@@ -132,26 +134,22 @@ def test_repository_report_rejects_branch_name_instead_of_commit_sha(monkeypatch
     monkeypatch.setenv("RELION_GITHUB_TOKEN", "test-token")
     monkeypatch.setenv("RELION_GITHUB_ALLOWED_REPOSITORIES", "akashnehra1206/Cypress-Automation")
     with _db() as db:
-        try:
+        with pytest.raises(HTTPException) as exc_info:
             github_ingestion.ingest_repository_report(
                 db,
                 repository="akashnehra1206/Cypress-Automation",
                 commit_sha="main",
                 path="mochawesome-report/mochawesome.json",
             )
-        except Exception as exc:
-            assert getattr(exc, "status_code", None) == 422
-        else:
-            raise AssertionError("A branch name must not be accepted as a pinned commit SHA.")
+
+        assert exc_info.value.status_code == 422
 
 
 def test_report_archive_rejects_path_traversal():
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("../escape.json", "{}")
-    try:
+    with pytest.raises(HTTPException) as exc_info:
         github_ingestion._report_member(buffer.getvalue())
-    except Exception as exc:
-        assert getattr(exc, "status_code", None) == 422
-    else:
-        raise AssertionError("Unsafe archive paths must be rejected.")
+
+    assert exc_info.value.status_code == 422
