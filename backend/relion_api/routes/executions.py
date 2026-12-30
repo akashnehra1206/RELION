@@ -173,11 +173,13 @@ def quality_lab_failure_trends(
     branch: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    data_class: str | None = Query(default=None, pattern="^(real|synthetic|benchmark|legacy_unclassified)$"),
+    environment: str | None = Query(default=None, pattern="^(development|staging|production|unknown)$"),
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
 ) -> dict:
     """Return daily execution trends and evidence-backed flaky-test candidates."""
-    query = _filters(project, framework, None, branch, date_from, date_to)
+    query = _filters(project, framework, None, branch, date_from, date_to, data_class, environment)
     rows = db.scalars(
         query.options(selectinload(Execution.tests))
         .order_by(Execution.created_at.asc(), Execution.id.asc())
