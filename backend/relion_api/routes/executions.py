@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
@@ -89,8 +90,8 @@ def list_executions(
     branch: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
-    data_class: str | None = Query(default=None, pattern="^(real|synthetic|benchmark|legacy_unclassified)$"),
-    environment: str | None = Query(default=None, pattern="^(development|staging|production|unknown)$"),
+    data_class: Annotated[str | None, Query(pattern="^(real|synthetic|benchmark|legacy_unclassified)$")] = None,
+    environment: Annotated[str | None, Query(pattern="^(development|staging|production|unknown)$")] = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
