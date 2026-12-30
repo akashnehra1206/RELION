@@ -38,7 +38,7 @@ def test_synthetic_failure_corpus_classifies_expected_categories():
 
 
 def test_generic_timeout_is_not_assumed_to_be_network_root_cause():
-    result = TestResult(
+    result = CanonicalTestResult(
         name="wait for operation",
         status=TestStatus.FAILED,
         error_message="Operation timed out",
@@ -49,7 +49,7 @@ def test_generic_timeout_is_not_assumed_to_be_network_root_cause():
 
 
 def test_classifier_does_not_change_original_test_result():
-    result = TestResult(
+    result = CanonicalTestResult(
         name="login",
         status=TestStatus.FAILED,
         error_message="HTTP 401 Unauthorized: access token expired",
