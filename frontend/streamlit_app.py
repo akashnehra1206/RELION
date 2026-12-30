@@ -1,4 +1,7 @@
 
+import json
+from pathlib import Path
+
 import requests
 import streamlit as st
 
@@ -14,8 +17,8 @@ def api_error(action: str, exc: Exception) -> None:
     st.error(f"{action}: {exc}")
 
 
-upload_tab, history_tab, discovery_tab = st.tabs(
-    ["Ingest report", "Execution history", "Repository discovery"]
+upload_tab, history_tab, discovery_tab, benchmark_tab = st.tabs(
+    ["Ingest report", "Execution history", "Repository discovery", "Benchmark Lab"]
 )
 with upload_tab:
     st.subheader("Report ingestion")
@@ -589,3 +592,57 @@ with discovery_tab:
                 api_error("Could not update integration status", exc)
     else:
         st.info("No repository integrations loaded. Register a repository or refresh the list.")
+
+with benchmark_tab:
+    st.subheader("Failure-intelligence benchmark corpus")
+    st.caption("Development and evaluation data, separate from operational MySQL executions and Quality Lab metrics.")
+    repository_root = Path(__file__).resolve().parents[1]
+    benchmark_root = repository_root / "tests" / "fixtures" / "failure_intelligence"
+    manifest_path = benchmark_root / "benchmark" / "manifest.json"
+    synthetic_path = benchmark_root / "failure_corpus.json"
+    external_sample_path = benchmark_root / "benchmark" / "samples" / "forge" / "cypress-junit.xml"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        synthetic = json.loads(synthetic_path.read_text(encoding="utf-8"))
+        sources = manifest.get("sources", [])
+        records = manifest.get("records", [])
+        source_frame = pd.DataFrame(sources)
+        metrics = st.columns(4)
+        metrics[0].metric("Tracked source repositories", len(sources))
+        metrics[1].metric("Acquired external files", len(records))
+        metrics[2].metric("Synthetic scenarios", len(synthetic.get("reports", [])))
+        metrics[3].metric("Licence-blocked sources", sum(item.get("acquisition_status") == "blocked_pending_licence_review" for item in sources))
+        st.markdown("#### Source repository register")
+        if not source_frame.empty:
+            visible = [key for key in ["source_id", "repository", "commit", "source_role", "license", "license_status", "acquisition_status", "acquired_records"] if key in source_frame.columns]
+            st.dataframe(source_frame[visible], use_container_width=True, hide_index=True)
+            for source in sources:
+                with st.expander(source["source_id"]):
+                    st.write(source.get("notes", ""))
+                    st.write("Pinned commit: " + str(source.get("commit", "Not pinned")))
+        st.markdown("#### Acquired external benchmark records")
+        if records:
+            record_frame = pd.DataFrame(records)
+            columns = [key for key in ["source_id", "path", "format", "framework", "source_kind", "licence_review_status", "sensitive_data_review_status", "label_status", "partition"] if key in record_frame.columns]
+            st.dataframe(record_frame[columns], use_container_width=True, hide_index=True)
+            if external_sample_path.is_file():
+                with st.expander("Preview acquired JUnit XML sample"):
+                    st.code(external_sample_path.read_text(encoding="utf-8"), language="xml")
+        else:
+            st.info("No external benchmark records have been acquired.")
+        st.markdown("#### Synthetic classifier scenarios")
+        synthetic_rows = []
+        for case in synthetic.get("reports", []):
+            test = (case.get("tests") or [{}])[0]
+            synthetic_rows.append({
+                "case_id": case.get("case_id"),
+                "framework": case.get("framework"),
+                "status": case.get("status"),
+                "expected_category": case.get("expected_category") or "not_applicable",
+                "test_name": test.get("name"),
+                "failure_evidence": test.get("error_message") or test.get("stack_trace") or "",
+            })
+        st.dataframe(pd.DataFrame(synthetic_rows), use_container_width=True, hide_index=True)
+        st.warning("Synthetic scenarios are fictional fixtures, not observed customer failures. Sources with unresolved licence review are listed for tracking only and are not copied into this corpus.")
+    except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
+        st.error(f"Could not load the local benchmark corpus: {exc}")
