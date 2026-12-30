@@ -1,7 +1,7 @@
 from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from relion_api.db.session import get_db
@@ -81,20 +81,7 @@ def list_executions(
 ) -> dict:
     query = _filters(project, framework, status, branch, date_from, date_to)
     rows = db.scalars(query.order_by(Execution.created_at.desc(), Execution.id.desc()).offset(offset).limit(limit)).all()
-    count_query = select(Execution.id).join(Project)
-    if project:
-        count_query = count_query.where(Project.slug == project)
-    if framework:
-        count_query = count_query.where(Execution.framework == framework)
-    if status:
-        count_query = count_query.where(Execution.status == status)
-    if branch:
-        count_query = count_query.where(Execution.branch == branch)
-    if date_from:
-        count_query = count_query.where(Execution.created_at >= datetime.combine(date_from, time.min, timezone.utc))
-    if date_to:
-        count_query = count_query.where(Execution.created_at < datetime.combine(date_to + timedelta(days=1), time.min, timezone.utc))
-    total = len(db.scalars(count_query).all())
+    total = db.scalar(select(func.count()).select_from(query.order_by(None).subquery())) or 0
     return {"items": [_execution_item(row) for row in rows], "total": total, "limit": limit, "offset": offset}
 
 
