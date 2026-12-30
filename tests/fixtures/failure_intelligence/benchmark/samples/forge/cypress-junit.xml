@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   Example JUnit XML output — as emitted by Cypress (via cypress-junit-reporter),
-  Jest (jest-junit), Vitest (vitest-junit), Pytest (--junitxml), SoapUI, etc.
+  Jest (jest-junit), Vitest (vitest-junit), Pytest (JUnit XML output), SoapUI, etc.
 
   This file demonstrates: passed, failed, and skipped tests, nested suites,
   failure messages with stack traces, and framework metadata in <properties>.
