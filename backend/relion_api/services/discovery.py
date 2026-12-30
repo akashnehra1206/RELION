@@ -111,7 +111,7 @@ def scan_repositories(db: Session) -> dict:
                             project=item.project_slug,
                             framework=item.framework,
                         )
-                    except Exception as exc:
+                    except Exception as exc:  # noqa: BLE001 - isolate failures per repository/run
                         db.rollback()
                         results.append(
                             {
