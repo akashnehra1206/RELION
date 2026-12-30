@@ -1,0 +1,84 @@
+from datetime import datetime, timezone
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from relion_api.db.base import Base
+from relion_api.db.models import Execution, Project
+from relion_api.routes.executions import list_executions, quality_lab_overview
+
+
+def _db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    return Session(engine)
+
+
+def _execution(db, project, framework, status, branch, created_at, total, passed, failed, skipped):
+    row = Execution(
+        project_id=project.id,
+        fingerprint=f"{project.slug}-{framework}-{branch}-{created_at.date()}",
+        external_execution_id=f"{project.slug}-{framework}-{branch}",
+        framework=framework,
+        status=status,
+        total=total,
+        passed=passed,
+        failed=failed,
+        skipped=skipped,
+        unknown=0,
+        generated_at=created_at,
+        created_at=created_at,
+        branch=branch,
+    )
+    db.add(row)
+    return row
+
+
+def test_quality_lab_filters_and_paginates_executions():
+    with _db() as db:
+        project = Project(slug="web", display_name="Web")
+        other = Project(slug="api", display_name="API")
+        db.add_all([project, other])
+        db.flush()
+        _execution(db, project, "playwright", "failed", "main",
+                   datetime(2026, 12, 29, tzinfo=timezone.utc), 5, 3, 1, 1)
+        _execution(db, project, "playwright", "passed", "main",
+                   datetime(2026, 12, 28, tzinfo=timezone.utc), 4, 4, 0, 0)
+        _execution(db, other, "selenium", "passed", "develop",
+                   datetime(2026, 12, 27, tzinfo=timezone.utc), 2, 2, 0, 0)
+        db.commit()
+
+        result = list_executions(
+            project="web", framework="playwright", status=None, branch="main",
+            date_from=None, date_to=None, limit=1, offset=1, db=db,
+        )
+
+        assert result["total"] == 2
+        assert len(result["items"]) == 1
+        assert result["items"][0]["status"] == "passed"
+        assert result["items"][0]["project"] == "web"
+
+
+def test_quality_lab_overview_calculates_totals_and_daily_trend():
+    with _db() as db:
+        project = Project(slug="web", display_name="Web")
+        db.add(project)
+        db.flush()
+        _execution(db, project, "playwright", "failed", "main",
+                   datetime(2026, 12, 29, tzinfo=timezone.utc), 5, 3, 1, 1)
+        _execution(db, project, "playwright", "passed", "main",
+                   datetime(2026, 12, 29, 10, tzinfo=timezone.utc), 4, 4, 0, 0)
+        db.commit()
+
+        result = quality_lab_overview(
+            project="web", framework=None, status=None, branch=None,
+            date_from=None, date_to=None, db=db,
+        )
+
+        assert result["summary"] == {
+            "executions": 2, "tests": 9, "passed": 7, "failed": 1,
+            "skipped": 1, "unknown": 0, "pass_rate": 87.5,
+        }
+        assert result["daily_trend"] == [{
+            "date": "2026-12-29", "executions": 2, "passed": 7, "failed": 1, "skipped": 1,
+        }]
