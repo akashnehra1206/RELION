@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="checkout" tests="5" failures="1" skipped="0" time="10.9">
+  <testcase classname="e2e.auth" name="valid user can log in" time="1.3"/>
+  <testcase classname="e2e.catalog" name="user can add item to cart" time="1.8"/>
+  <testcase classname="e2e.checkout" name="user can complete checkout" time="4.9"/>
+  <testcase classname="api.products" name="products endpoint returns 200" time="1.0"/>
+  <testcase classname="api.orders" name="order creation returns expected status code" time="1.9">
+    <failure message="Expected status code 201 but received HTTP 503 Service Unavailable"/>
+  </testcase>
+</testsuite>

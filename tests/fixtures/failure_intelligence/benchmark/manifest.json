@@ -1,6 +1,6 @@
 {
   "manifest_version": "1.0",
-  "purpose": "REL-008 benchmark source tracking. Candidate sources are not imported benchmark records.",
+  "purpose": "REL-008 benchmark source tracking. Only records listed under records have been acquired into the local benchmark corpus. Source candidates are not imported benchmark records.",
   "sources": [
     {
       "source_id": "forge",
@@ -9,8 +9,53 @@
       "source_role": "artifact_corpus_candidate",
       "license": "Apache-2.0",
       "license_status": "verified_repository_license",
-      "acquisition_status": "sample_acquired",
-      "notes": "One authored JUnit XML example acquired and hash-pinned. Further test-ci-data artifacts require individual review."
+      "acquisition_status": "samples_acquired",
+      "acquired_records": 2,
+      "notes": "Two authored JUnit XML examples acquired and hash-pinned: Cypress and SoapUI. Further test-ci-data artifacts require individual review."
+    },
+    {
+      "source_id": "qa-ai-analysis-lab",
+      "repository": "https://github.com/marioschieder/qa-ai-analysis-lab",
+      "commit": "1c5f8514962c980a62bb529f8e7b9971a40728b9",
+      "source_role": "parser_and_analysis_reference",
+      "license": "MIT",
+      "license_status": "verified_repository_license",
+      "acquisition_status": "samples_acquired",
+      "acquired_records": 3,
+      "notes": "Three curated JUnit XML samples acquired and hash-pinned (current plus two historical runs). Playwright JSON is retained as a parser-adapter candidate and is not counted as an acquired benchmark record."
+    },
+    {
+      "source_id": "python-test-automation-training",
+      "repository": "https://github.com/Caliquende/python-test-automation-training-projects",
+      "commit": "afe360eed9e72461bbc16581ae0a46c395ea6c1f",
+      "source_role": "ci_artifact_shape_reference",
+      "license": "unknown",
+      "license_status": "unresolved",
+      "acquisition_status": "blocked_pending_licence_review",
+      "acquired_records": 0,
+      "notes": "No repository LICENSE file found at inspected root. Do not copy reports or code until licensing is clarified."
+    },
+    {
+      "source_id": "allure-reports-demo",
+      "repository": "https://github.com/MonikaKaraszewska/Allure_Reports_test",
+      "commit": "a6cb20966057fee20ce8f52cc765216d86ab4767",
+      "source_role": "allure_result_schema_reference",
+      "license": "unknown",
+      "license_status": "unresolved",
+      "acquisition_status": "blocked_pending_licence_review",
+      "acquired_records": 0,
+      "notes": "Committed Allure result JSON inspected; no repository LICENSE file found at inspected root. Do not copy files until licensing is clarified."
+    },
+    {
+      "source_id": "allure2",
+      "repository": "https://github.com/allure-framework/allure2",
+      "commit": "bc3d0fce378dd4958d1c095c65245e3d3fac1632",
+      "source_role": "format_and_tooling_reference",
+      "license": "see_repository_license",
+      "license_status": "review_required_per_file",
+      "acquisition_status": "reference_only",
+      "acquired_records": 0,
+      "notes": "Official Allure project used as format/tooling reference, not treated as a raw failure corpus. Review applicable file notices before copying."
     }
   ],
   "records": [
@@ -30,6 +75,74 @@
       "primary_category": null,
       "partition": "train",
       "attribution": "Evoveo Smart Reporter, testreport-forge, Apache-2.0"
+    },
+    {
+      "source_id": "forge",
+      "repository_url": "https://github.com/evoveotech/testreport-forge",
+      "commit_sha": "b6f95f961ee31e6b753edb630b4efbd61f12274d",
+      "path": "examples/multi-framework/soapui-junit.xml",
+      "local_path": "samples/forge/soapui-junit.xml",
+      "content_sha256": "43a8e4b5f50e1b59ec87eccdfda5efd11f892a803516009092ae881602fe9197",
+      "format": "xml",
+      "framework": "soapui",
+      "source_kind": "authored_example",
+      "licence_review_status": "approved",
+      "sensitive_data_review_status": "approved",
+      "label_status": "unlabelled",
+      "primary_category": null,
+      "partition": "train",
+      "attribution": "Evoveo Smart Reporter, testreport-forge, Apache-2.0"
+    },
+    {
+      "source_id": "qa-ai-analysis-lab",
+      "repository_url": "https://github.com/marioschieder/qa-ai-analysis-lab",
+      "commit_sha": "1c5f8514962c980a62bb529f8e7b9971a40728b9",
+      "path": "samples/current.xml",
+      "local_path": "samples/qa-ai-analysis-lab/current.xml",
+      "content_sha256": "4c92686933d091edad05a48736ef8622ae8555f5bc3a13fec750cbebdf707efc",
+      "format": "xml",
+      "framework": "junit",
+      "source_kind": "authored_example",
+      "licence_review_status": "approved",
+      "sensitive_data_review_status": "approved",
+      "label_status": "unlabelled",
+      "primary_category": null,
+      "partition": "train",
+      "attribution": "Mario Schieder, QA AI Analysis Lab, MIT"
+    },
+    {
+      "source_id": "qa-ai-analysis-lab",
+      "repository_url": "https://github.com/marioschieder/qa-ai-analysis-lab",
+      "commit_sha": "1c5f8514962c980a62bb529f8e7b9971a40728b9",
+      "path": "samples/history/run-01.xml",
+      "local_path": "samples/qa-ai-analysis-lab/run-01.xml",
+      "content_sha256": "323f6057ddfa9e7f1503d9d33199f6bc7f771c7ef4784d5c5149ebad5345d437",
+      "format": "xml",
+      "framework": "junit",
+      "source_kind": "authored_example",
+      "licence_review_status": "approved",
+      "sensitive_data_review_status": "approved",
+      "label_status": "unlabelled",
+      "primary_category": null,
+      "partition": "train",
+      "attribution": "Mario Schieder, QA AI Analysis Lab, MIT"
+    },
+    {
+      "source_id": "qa-ai-analysis-lab",
+      "repository_url": "https://github.com/marioschieder/qa-ai-analysis-lab",
+      "commit_sha": "1c5f8514962c980a62bb529f8e7b9971a40728b9",
+      "path": "samples/history/run-02.xml",
+      "local_path": "samples/qa-ai-analysis-lab/run-02.xml",
+      "content_sha256": "83dfc1389e16653b2bbd3724daeec6b31f61817225e4b82867862deddf76d991",
+      "format": "xml",
+      "framework": "junit",
+      "source_kind": "authored_example",
+      "licence_review_status": "approved",
+      "sensitive_data_review_status": "approved",
+      "label_status": "unlabelled",
+      "primary_category": null,
+      "partition": "train",
+      "attribution": "Mario Schieder, QA AI Analysis Lab, MIT"
     }
   ]
 }

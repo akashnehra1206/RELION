@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections import Counter, defaultdict
+from collections import Counter
 from typing import Any
 
 from relion_api.contracts.report import TestResult, TestStatus
@@ -41,7 +41,7 @@ def cluster_failures(executions: list[Any], *, limit: int = 50) -> dict[str, Any
             signature = normalize_failure_signature(test.error_message, test.stack_trace)
             if not signature:
                 signature = f"test:{test.name.lower()}"
-            digest = hashlib.sha256(f"{category}|{signature}".encode("utf-8")).hexdigest()[:16]
+            digest = hashlib.sha256(f"{category}|{signature}".encode()).hexdigest()[:16]
             cluster = groups.setdefault(
                 digest,
                 {
