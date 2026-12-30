@@ -80,3 +80,72 @@ def test_repository_scan_only_ingests_changed_commit(monkeypatch):
         result = discovery.scan_repositories(db)
         assert result["results"][0]["status"] == "no_report_change"
         assert db.scalar(select(RepositoryIntegration)).last_commit_sha == "a" * 40
+
+
+
+def test_actions_scan_paginates_until_saved_cursor(monkeypatch):
+    requested_urls = []
+
+    def request(url):
+        requested_urls.append(url)
+        from urllib.parse import parse_qs, urlparse
+
+        page = parse_qs(urlparse(url).query).get("page", ["1"])[0]
+        if page == "1":
+            return {"workflow_runs": [{"id": run_id} for run_id in range(300, 200, -1)]}
+        if page == "2":
+            return {"workflow_runs": [{"id": 5}, {"id": 4}]}
+        return {"workflow_runs": []}
+
+    monkeypatch.setattr(discovery, "_request", request)
+
+    runs = discovery._actions_runs(
+        "akashnehra1206",
+        "playwright-typescript-automation-framework",
+        "main",
+        last_run_id=5,
+    )
+
+    assert len(requested_urls) == 2
+    assert [run["id"] for run in runs] == list(range(4, 6)) + list(range(201, 301))
+
+
+def test_actions_scan_does_not_advance_cursor_past_failed_run(monkeypatch):
+    monkeypatch.setenv("RELION_GITHUB_TOKEN", "token")
+    monkeypatch.setenv(
+        "RELION_GITHUB_ALLOWED_REPOSITORIES",
+        "akashnehra1206/playwright-typescript-automation-framework",
+    )
+    with _db() as db:
+        item = RepositoryIntegration(
+            repository="akashnehra1206/playwright-typescript-automation-framework",
+            project_slug="playwright",
+            framework="playwright",
+            source_type="actions",
+            artifact_name="playwright-relion-report",
+            branch="main",
+            last_run_id=10,
+        )
+        db.add(item)
+        db.commit()
+        monkeypatch.setattr(
+            discovery,
+            "_request",
+            lambda url: {"workflow_runs": [{"id": 12}, {"id": 11}]},
+        )
+        calls = []
+
+        def ingest(db, **kwargs):
+            calls.append(kwargs["run_id"])
+            if kwargs["run_id"] == 12:
+                raise RuntimeError("artifact temporarily unavailable")
+            return {"status": "ingested", "execution_id": kwargs["run_id"]}
+
+        monkeypatch.setattr(discovery, "ingest_actions_artifact", ingest)
+
+        result = discovery.scan_repositories(db)
+
+        assert calls == [11, 12]
+        assert item.last_run_id == 11
+        assert result["results"][-1]["status"] == "error"
+        assert result["results"][-1]["run_id"] == 12

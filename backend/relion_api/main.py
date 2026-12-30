@@ -1,7 +1,20 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from relion_api.routes import executions, github, health, ingestion
+from relion_api.services.scheduler import start_discovery_scheduler, stop_discovery_scheduler
 
-app = FastAPI(title="RELION API", version="0.3.0", description="RELION ingestion gateway and QA intelligence API.")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    start_discovery_scheduler()
+    yield
+    stop_discovery_scheduler()
+
+
+app = FastAPI(title="RELION API", version="0.4.0",
+              description="RELION ingestion gateway and QA intelligence API.",
+              lifespan=lifespan)
 app.include_router(health.router)
 app.include_router(ingestion.router, prefix="/api/v1")
 app.include_router(executions.router, prefix="/api/v1")
