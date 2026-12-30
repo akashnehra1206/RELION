@@ -1,6 +1,6 @@
 {
   "manifest_version": "1.0",
-  "purpose": "REL-008 benchmark source tracking. Candidate sources are not imported benchmark records.",
+  "purpose": "REL-008 benchmark source tracking. Only records listed under records have been acquired into the local benchmark corpus. Source candidates are not imported benchmark records.",
   "sources": [
     {
       "source_id": "forge",
@@ -10,7 +10,52 @@
       "license": "Apache-2.0",
       "license_status": "verified_repository_license",
       "acquisition_status": "sample_acquired",
+      "acquired_records": 1,
       "notes": "One authored JUnit XML example acquired and hash-pinned. Further test-ci-data artifacts require individual review."
+    },
+    {
+      "source_id": "qa-ai-analysis-lab",
+      "repository": "https://github.com/marioschieder/qa-ai-analysis-lab",
+      "commit": "1c5f8514962c980a62bb529f8e7b9971a40728b9",
+      "source_role": "parser_and_analysis_reference",
+      "license": "MIT",
+      "license_status": "verified_repository_license",
+      "acquisition_status": "reference_only",
+      "acquired_records": 0,
+      "notes": "Small curated JUnit XML, Playwright JSON and historical run samples. No files imported into the benchmark corpus yet."
+    },
+    {
+      "source_id": "python-test-automation-training",
+      "repository": "https://github.com/Caliquende/python-test-automation-training-projects",
+      "commit": "afe360eed9e72461bbc16581ae0a46c395ea6c1f",
+      "source_role": "ci_artifact_shape_reference",
+      "license": "unknown",
+      "license_status": "unresolved",
+      "acquisition_status": "blocked_pending_licence_review",
+      "acquired_records": 0,
+      "notes": "No repository LICENSE file found at inspected root. Do not copy reports or code until licensing is clarified."
+    },
+    {
+      "source_id": "allure-reports-demo",
+      "repository": "https://github.com/MonikaKaraszewska/Allure_Reports_test",
+      "commit": "a6cb20966057fee20ce8f52cc765216d86ab4767",
+      "source_role": "allure_result_schema_reference",
+      "license": "unknown",
+      "license_status": "unresolved",
+      "acquisition_status": "blocked_pending_licence_review",
+      "acquired_records": 0,
+      "notes": "Committed Allure result JSON inspected; no repository LICENSE file found at inspected root. Do not copy files until licensing is clarified."
+    },
+    {
+      "source_id": "allure2",
+      "repository": "https://github.com/allure-framework/allure2",
+      "commit": "bc3d0fce378dd4958d1c095c65245e3d3fac1632",
+      "source_role": "format_and_tooling_reference",
+      "license": "see_repository_license",
+      "license_status": "review_required_per_file",
+      "acquisition_status": "reference_only",
+      "acquired_records": 0,
+      "notes": "Official Allure project used as format/tooling reference, not treated as a raw failure corpus. Review applicable file notices before copying."
     }
   ],
   "records": [
