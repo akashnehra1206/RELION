@@ -82,3 +82,42 @@ def test_quality_lab_overview_calculates_totals_and_daily_trend():
         assert result["daily_trend"] == [{
             "date": "2026-12-29", "executions": 2, "passed": 7, "failed": 1, "skipped": 1,
         }]
+
+
+
+def test_quality_lab_date_range_includes_both_calendar_days_and_status_filter():
+    with _db() as db:
+        project = Project(slug="web", display_name="Web")
+        db.add(project)
+        db.flush()
+        _execution(db, project, "playwright", "failed", "main",
+                   datetime(2026, 12, 29, 23, 59, tzinfo=timezone.utc), 2, 1, 1, 0)
+        _execution(db, project, "playwright", "passed", "main",
+                   datetime(2026, 12, 30, 0, 1, tzinfo=timezone.utc), 2, 2, 0, 0)
+        _execution(db, project, "playwright", "passed", "main",
+                   datetime(2026, 12, 31, 0, 0, tzinfo=timezone.utc), 1, 1, 0, 0)
+        db.commit()
+
+        result = list_executions(
+            project="web", framework="playwright", status="passed", branch="main",
+            date_from=__import__("datetime").date(2026, 12, 29),
+            date_to=__import__("datetime").date(2026, 12, 30),
+            limit=10, offset=0, db=db,
+        )
+
+        assert result["total"] == 1
+        assert result["items"][0]["created_at"].startswith("2026-12-30")
+
+
+def test_quality_lab_empty_dataset_returns_no_pass_rate():
+    with _db() as db:
+        result = quality_lab_overview(
+            project=None, framework=None, status=None, branch=None,
+            date_from=None, date_to=None, db=db,
+        )
+
+        assert result["summary"] == {
+            "executions": 0, "tests": 0, "passed": 0, "failed": 0,
+            "skipped": 0, "unknown": 0, "pass_rate": None,
+        }
+        assert result["daily_trend"] == []
