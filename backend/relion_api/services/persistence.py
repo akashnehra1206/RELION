@@ -10,7 +10,7 @@ from relion_api.db.models import Execution, IngestionObservation, Project, TestR
 
 
 def report_fingerprint(report: ReportEnvelope, content_sha256: str) -> str:
-    identity = "|".join([report.project, report.framework, report.execution_id, report.commit or "", content_sha256, str(report.metadata.get("data_class", "real")), str(report.metadata.get("environment", os.getenv("RELION_ENVIRONMENT", "development")))])
+    identity = "|".join([report.project, report.framework, report.execution_id, report.commit or "", content_sha256, str(report.metadata.get("data_class", "real")), str(report.metadata.get("environment", os.getenv("RELION_ENV", "development")))])
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()
 
 def persist_report(db: Session, report: ReportEnvelope, content: bytes) -> tuple[Execution, bool]:
@@ -31,7 +31,7 @@ def persist_report(db: Session, report: ReportEnvelope, content: bytes) -> tuple
     summary = report.summary
     metadata = dict(report.metadata)
     metadata.setdefault("data_class", "real")
-    metadata.setdefault("environment", os.getenv("RELION_ENVIRONMENT", "development"))
+    metadata.setdefault("environment", os.getenv("RELION_ENV", "development"))
     metadata.setdefault("data_origin", report.source_type.value)
     metadata.setdefault("source_type", report.source_type.value)
     status = "failed" if summary.failed else ("passed" if summary.total and summary.passed == summary.total else "unknown")
