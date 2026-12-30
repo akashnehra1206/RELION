@@ -48,7 +48,11 @@ streamlit run frontend/streamlit_app.py
 
 ## Quality Lab
 
-The Quality Lab reads operational executions persisted in MySQL. It includes execution summaries, framework coverage, recurring failure clusters, daily failure trends, flaky-test candidates, execution detail and ingestion provenance.
+The Quality Lab reads executions persisted in MySQL. It includes execution summaries, framework coverage, recurring failure clusters, daily failure trends, flaky-test candidates, execution detail and ingestion provenance.
+
+Execution data is classified as `real`, `synthetic`, `benchmark` or `legacy_unclassified`. The API assigns the deployment environment from `RELION_ENV`; users cannot override it during upload. Quality Lab provides inventory counts by class, environment and ingestion origin, plus data-class/environment filters across execution analytics. Existing records without trustworthy lineage remain `legacy_unclassified`, not silently relabelled as real.
+
+Manual uploads default to real data. Benchmark and synthetic uploads require `RELION_ALLOW_NON_REAL_INGESTION=true`; keep this disabled in production. No automatic benchmark import or bulk-delete operation is provided. See [data lineage and Quality Lab controls](docs/architecture/data-lineage-and-quality-lab.md).
 
 Failure categories are deterministic diagnostic suggestions based on captured error evidence. They are not confirmed root causes.
 
@@ -58,7 +62,7 @@ Benchmark assets are kept separate from operational MySQL project data.
 
 - The synthetic failure corpus currently contains 13 fictional scenarios for classifier tests.
 - The external source registry tracks five candidate repositories.
-- One authored JUnit XML example from `evoveotech/testreport-forge` is acquired, hash-pinned and approved for the current fixture set.
+- Five authored JUnit XML examples from two licensed repositories are acquired, hash-pinned and approved for the current fixture set.
 - The remaining candidate repositories are not equivalent to acquired datasets. Some have unresolved licence gates and remain reference-only.
 - Benchmark fixtures are not automatically loaded into the operational Quality Lab.
 
