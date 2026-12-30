@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from relion_api.contracts.report import TestResult, TestStatus
+from relion_api.contracts.report import TestResult as CanonicalTestResult, TestStatus
 from relion_api.services.failure_classifier import classify_failure
 
 
@@ -16,7 +16,7 @@ def test_synthetic_failure_corpus_classifies_expected_categories():
 
     for case in corpus["reports"]:
         source = case["tests"][0]
-        result = TestResult(
+        result = CanonicalTestResult(
             name=source["name"],
             status=TestStatus(source["status"]),
             error_message=source.get("error_message"),
