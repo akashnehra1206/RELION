@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 
 from relion_api.contracts.report import ExecutionSummary, ReportEnvelope, SourceType, TestResult, TestStatus
-from relion_api.db.session import SessionLocal
 from relion_api.services.normalizer import normalize_junit_xml, normalize_json_report
 from relion_api.services.persistence import persist_report
 
@@ -101,6 +100,11 @@ def import_synthetic_records(db) -> tuple[int, int]:
 
 
 def main() -> int:
+    from dotenv import load_dotenv
+
+    load_dotenv(ROOT / ".env")
+    from relion_api.db.session import SessionLocal
+
     if os.getenv("RELION_ALLOW_NON_REAL_INGESTION", "false").lower() != "true":
         raise SystemExit("Set RELION_ALLOW_NON_REAL_INGESTION=true to opt in to development corpus import.")
     if os.getenv("RELION_ENV", "development").lower() == "production":
