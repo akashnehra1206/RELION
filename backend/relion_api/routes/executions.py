@@ -80,9 +80,6 @@ def list_executions(
     db: Session = Depends(get_db),
 ) -> dict:
     query = _filters(project, framework, status, branch, date_from, date_to)
-    total = db.scalar(select(Execution.id).join(Project).where(
-        *list(query.whereclause.get_children()) if query.whereclause is not None else []
-    )) if False else None
     rows = db.scalars(query.order_by(Execution.created_at.desc(), Execution.id.desc()).offset(offset).limit(limit)).all()
     count_query = select(Execution.id).join(Project)
     if project:
