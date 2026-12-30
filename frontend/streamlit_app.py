@@ -25,6 +25,9 @@ with upload_tab:
     st.subheader("Report ingestion")
     st.write("Upload a JSON or JUnit XML report. Preview it, then persist the execution in MySQL.")
     uploaded = st.file_uploader("Choose a test report", type=["json", "xml"])
+    upload_class_col, upload_env_col = st.columns(2)
+    upload_data_class = upload_class_col.selectbox("Data classification", ["real", "synthetic", "benchmark"], help="Non-real classes require RELION_ALLOW_NON_REAL_INGESTION=true on the API.")
+    upload_environment = upload_env_col.selectbox("Environment", ["development", "staging", "production"])
     if uploaded:
         preview_col, save_col = st.columns(2)
         if preview_col.button("Preview report"):
@@ -53,6 +56,7 @@ with upload_tab:
                     response = requests.post(
                         f"{api_url}/api/v1/ingestions",
                         files={"file": (uploaded.name, st.session_state["relion_upload_bytes"], uploaded.type or "application/octet-stream")},
+                        data={"data_class": upload_data_class, "environment": upload_environment},
                         timeout=60,
                     )
                     response.raise_for_status()
@@ -99,7 +103,7 @@ with history_tab:
 
     with st.container(border=True):
         st.markdown("#### Explore your quality data")
-        filter_cols = st.columns([1.35, 1, 1, 1, 1])
+        filter_cols = st.columns([1.25, 1, 1, 1, 1, 1])
         project_filter = filter_cols[0].text_input("Project contains", placeholder="All projects", key="ql_project")
         framework_filter = filter_cols[1].selectbox(
             "Framework", ["All", "selenium", "playwright", "cypress"], key="ql_framework"
@@ -107,8 +111,9 @@ with history_tab:
         status_filter = filter_cols[2].selectbox(
             "Execution status", ["All", "passed", "failed", "unknown"], key="ql_status"
         )
-        branch_filter = filter_cols[3].text_input("Branch", placeholder="All branches", key="ql_branch")
-        days_filter = filter_cols[4].selectbox(
+        data_class_filter = filter_cols[3].selectbox("Data class", ["All", "real", "synthetic", "benchmark", "legacy_unclassified"], key="ql_data_class")
+        branch_filter = filter_cols[4].text_input("Branch", placeholder="All branches", key="ql_branch")
+        days_filter = filter_cols[5].selectbox(
             "Time window", ["7 days", "30 days", "90 days", "All time"], index=3, key="ql_period"
         )
         load_col, reset_col = st.columns([1, 5])
@@ -118,7 +123,7 @@ with history_tab:
     if reset_filters:
         for key in ("ql_project", "ql_branch"):
             st.session_state[key] = ""
-        for key, value in (("ql_framework", "All"), ("ql_status", "All"), ("ql_period", "All time")):
+        for key, value in (("ql_framework", "All"), ("ql_status", "All"), ("ql_data_class", "All"), ("ql_period", "All time")):
             st.session_state[key] = value
         st.rerun()
 
@@ -132,6 +137,8 @@ with history_tab:
         params["status"] = status_filter
     if branch_filter.strip():
         params["branch"] = branch_filter.strip()
+    if data_class_filter != "All":
+        params["data_class"] = data_class_filter
     if period_days:
         params["date_from"] = (date.today() - timedelta(days=period_days - 1)).isoformat()
         params["date_to"] = date.today().isoformat()
@@ -180,6 +187,28 @@ with history_tab:
             st.info("No test outcomes are available for the selected filters.")
 
         st.divider()
+        st.markdown("#### Data lineage and isolation")
+        try:
+            inventory_response = requests.get(f"{api_url}/api/v1/quality-lab/data-inventory", timeout=30)
+            inventory_response.raise_for_status()
+            inventory = inventory_response.json()
+            lineage_metrics = st.columns(5)
+            lineage_metrics[0].metric("Real executions", inventory.get("data_classes", {}).get("real", 0))
+            lineage_metrics[1].metric("Synthetic executions", inventory.get("data_classes", {}).get("synthetic", 0))
+            lineage_metrics[2].metric("Benchmark executions", inventory.get("data_classes", {}).get("benchmark", 0))
+            lineage_metrics[3].metric("Unclassified legacy", inventory.get("data_classes", {}).get("legacy_unclassified", 0))
+            lineage_metrics[4].metric("Tracked executions", inventory.get("total_executions", 0))
+            lineage_left, lineage_right = st.columns(2)
+            with lineage_left:
+                st.markdown("**By environment**")
+                st.dataframe(pd.DataFrame([{"Environment": key, "Executions": value} for key, value in inventory.get("environments", {}).items()]), use_container_width=True, hide_index=True)
+            with lineage_right:
+                st.markdown("**By ingestion origin**")
+                st.dataframe(pd.DataFrame([{"Origin": key, "Executions": value} for key, value in inventory.get("origins", {}).items()]), use_container_width=True, hide_index=True)
+            st.caption(inventory.get("cleanup_note", "Data lineage inventory."))
+        except requests.RequestException as exc:
+            api_error("Could not load data lineage inventory", exc)
+
         trend = overview.get("daily_trend", [])
         trend_col, status_col = st.columns([1.7, 1], gap="large")
         with trend_col:
@@ -319,7 +348,7 @@ with history_tab:
         try:
             cluster_params = {
                 key: value for key, value in params.items()
-                if key in {"project", "framework", "branch", "date_from", "date_to"}
+                if key in {"project", "framework", "branch", "date_from", "date_to", "data_class", "environment"}
             }
             cluster_response = requests.get(
                 f"{api_url}/api/v1/quality-lab/failure-clusters",
@@ -426,7 +455,7 @@ with history_tab:
         if executions:
             display_columns = [
                 column for column in
-                ["id", "project", "framework", "status", "total", "passed", "failed",
+                ["id", "project", "framework", "status", "data_class", "environment", "data_origin", "total", "passed", "failed",
                  "skipped", "branch", "created_at", "duration_ms"]
                 if column in pd.DataFrame(executions).columns
             ]
