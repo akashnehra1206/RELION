@@ -19,6 +19,8 @@ def _filtered_query(
     branch: str | None,
     date_from: date | None,
     date_to: date | None,
+    data_class: str | None = None,
+    environment: str | None = None,
 ):
     query = select(Execution).join(Project).options(selectinload(Execution.project))
     if project:
@@ -33,6 +35,10 @@ def _filtered_query(
         query = query.where(Execution.created_at >= datetime.combine(date_from, time.min, UTC))
     if date_to:
         query = query.where(Execution.created_at < datetime.combine(date_to + timedelta(days=1), time.min, UTC))
+    if data_class:
+        query = query.where(func.coalesce(Execution.metadata_json["data_class"].as_string(), "legacy_unclassified") == data_class)
+    if environment:
+        query = query.where(func.coalesce(Execution.metadata_json["environment"].as_string(), "unknown") == environment)
     return query
 
 
@@ -53,6 +59,10 @@ def _execution_item(row: Execution) -> dict:
         "branch": row.branch,
         "commit_sha": row.commit_sha,
         "run_url": row.run_url,
+        "data_class": (row.metadata_json or {}).get("data_class", "legacy_unclassified"),
+        "environment": (row.metadata_json or {}).get("environment", "unknown"),
+        "data_origin": (row.metadata_json or {}).get("data_origin", "unknown"),
+        "source_type": (row.metadata_json or {}).get("source_type", "unknown"),
     }
 
 
@@ -63,10 +73,12 @@ def _filters(
     branch: str | None,
     date_from: date | None,
     date_to: date | None,
+    data_class: str | None = None,
+    environment: str | None = None,
 ):
     if date_from and date_to and date_from > date_to:
         raise HTTPException(422, "date_from must be on or before date_to")
-    return _filtered_query(project, framework, status, branch, date_from, date_to)
+    return _filtered_query(project, framework, status, branch, date_from, date_to, data_class, environment)
 
 
 @router.get("/executions")
@@ -77,11 +89,13 @@ def list_executions(
     branch: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    data_class: str | None = Query(default=None, pattern="^(real|synthetic|benchmark|legacy_unclassified)$"),
+    environment: str | None = Query(default=None, pattern="^(development|staging|production|unknown)$"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ) -> dict:
-    query = _filters(project, framework, status, branch, date_from, date_to)
+    query = _filters(project, framework, status, branch, date_from, date_to, data_class, environment)
     rows = db.scalars(query.order_by(Execution.created_at.desc(), Execution.id.desc()).offset(offset).limit(limit)).all()
     total = db.scalar(select(func.count()).select_from(query.order_by(None).subquery())) or 0
     return {"items": [_execution_item(row) for row in rows], "total": total, "limit": limit, "offset": offset}
@@ -95,9 +109,11 @@ def quality_lab_overview(
     branch: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    data_class: str | None = Query(default=None, pattern="^(real|synthetic|benchmark|legacy_unclassified)$"),
+    environment: str | None = Query(default=None, pattern="^(development|staging|production|unknown)$"),
     db: Session = Depends(get_db),
 ) -> dict:
-    query = _filters(project, framework, status, branch, date_from, date_to)
+    query = _filters(project, framework, status, branch, date_from, date_to, data_class, environment)
     rows = db.scalars(query.order_by(Execution.created_at.asc(), Execution.id.asc())).all()
     totals = {
         "executions": len(rows),
@@ -129,11 +145,13 @@ def quality_lab_failure_clusters(
     branch: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    data_class: str | None = Query(default=None, pattern="^(real|synthetic|benchmark|legacy_unclassified)$"),
+    environment: str | None = Query(default=None, pattern="^(development|staging|production|unknown)$"),
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
 ) -> dict:
     """Return recurring failure groups within the selected execution window."""
-    query = _filters(project, framework, None, branch, date_from, date_to)
+    query = _filters(project, framework, None, branch, date_from, date_to, data_class, environment)
     rows = db.scalars(
         query.options(selectinload(Execution.tests))
         .order_by(Execution.created_at.desc(), Execution.id.desc())
@@ -143,6 +161,7 @@ def quality_lab_failure_clusters(
         "project": project, "framework": framework, "branch": branch,
         "date_from": date_from.isoformat() if date_from else None,
         "date_to": date_to.isoformat() if date_to else None,
+        "data_class": data_class, "environment": environment,
     }
     return result
 
@@ -170,8 +189,41 @@ def quality_lab_failure_trends(
         "branch": branch,
         "date_from": date_from.isoformat() if date_from else None,
         "date_to": date_to.isoformat() if date_to else None,
+        "data_class": data_class, "environment": environment,
     }
     return result
+
+
+@router.get("/quality-lab/data-inventory")
+def quality_lab_data_inventory(db: Session = Depends(get_db)) -> dict:
+    """Summarise execution data classes and lineage without changing stored records."""
+    rows = db.scalars(select(Execution).options(selectinload(Execution.project))).all()
+    classes = {"benchmark": 0, "synthetic": 0, "real": 0, "legacy_unclassified": 0}
+    environments: dict[str, int] = {}
+    origins: dict[str, int] = {}
+    projects: dict[str, dict] = {}
+    for row in rows:
+        metadata = row.metadata_json or {}
+        data_class = metadata.get("data_class", "legacy_unclassified")
+        data_class = data_class if data_class in classes else "legacy_unclassified"
+        environment = metadata.get("environment", "unknown")
+        origin = metadata.get("data_origin", metadata.get("source_type", "unknown"))
+        classes[data_class] += 1
+        environments[environment] = environments.get(environment, 0) + 1
+        origins[origin] = origins.get(origin, 0) + 1
+        project = projects.setdefault(row.project.slug, {"project": row.project.slug, "executions": 0, "tests": 0})
+        project["executions"] += 1
+        project["tests"] += row.total
+    return {
+        "total_executions": len(rows),
+        "total_tests": sum(row.total for row in rows),
+        "data_classes": classes,
+        "environments": environments,
+        "origins": origins,
+        "projects": list(projects.values()),
+        "cleanup_safe": True,
+        "cleanup_note": "Data class and provenance are tracked. No bulk deletion is performed by this endpoint.",
+    }
 
 
 @router.get("/executions/{execution_id}")
@@ -179,4 +231,4 @@ def get_execution(execution_id: int, db: Session = Depends(get_db)) -> dict:
     row = db.scalar(select(Execution).options(selectinload(Execution.project), selectinload(Execution.tests), selectinload(Execution.observations)).where(Execution.id == execution_id))
     if row is None:
         raise HTTPException(404, "Execution not found")
-    return {"id": row.id, "project": row.project.slug, "framework": row.framework, "status": row.status, "summary": {"total": row.total, "passed": row.passed, "failed": row.failed, "skipped": row.skipped, "unknown": row.unknown}, "tests": [{"name": t.name, "suite": t.suite, "status": t.status, "duration_ms": t.duration_ms, "error_message": t.error_message, "stack_trace": t.stack_trace} for t in row.tests], "observations": [{"source_type": o.source_type, "source_reference": o.source_reference, "original_filename": o.original_filename, "content_sha256": o.content_sha256} for o in row.observations]}
+    return {"id": row.id, "project": row.project.slug, "framework": row.framework, "status": row.status, "data_class": (row.metadata_json or {}).get("data_class", "legacy_unclassified"), "environment": (row.metadata_json or {}).get("environment", "unknown"), "data_origin": (row.metadata_json or {}).get("data_origin", "unknown"), "summary": {"total": row.total, "passed": row.passed, "failed": row.failed, "skipped": row.skipped, "unknown": row.unknown}, "tests": [{"name": t.name, "suite": t.suite, "status": t.status, "duration_ms": t.duration_ms, "error_message": t.error_message, "stack_trace": t.stack_trace} for t in row.tests], "observations": [{"source_type": o.source_type, "source_reference": o.source_reference, "original_filename": o.original_filename, "content_sha256": o.content_sha256} for o in row.observations]}
