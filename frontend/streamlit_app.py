@@ -63,19 +63,96 @@ with upload_tab:
         st.info("Choose a JSON or JUnit XML report to begin.")
 
 with history_tab:
-    st.subheader("Recent executions")
-    if st.button("Refresh execution history"):
+    st.subheader("Quality Lab")
+    st.caption("Explore execution health across projects and frameworks, then drill into individual test results.")
+
+    filter_cols = st.columns(5)
+    project_filter = filter_cols[0].text_input("Project", placeholder="All projects")
+    framework_filter = filter_cols[1].text_input("Framework", placeholder="All frameworks")
+    status_filter = filter_cols[2].selectbox("Execution status", ["All", "passed", "failed", "unknown"])
+    branch_filter = filter_cols[3].text_input("Branch", placeholder="All branches")
+    days_filter = filter_cols[4].selectbox("Period", ["7 days", "30 days", "90 days", "All time"], index=1)
+
+    from datetime import date, timedelta
+    period_days = {"7 days": 7, "30 days": 30, "90 days": 90}.get(days_filter)
+    params = {}
+    if project_filter.strip():
+        params["project"] = project_filter.strip()
+    if framework_filter.strip():
+        params["framework"] = framework_filter.strip()
+    if status_filter != "All":
+        params["status"] = status_filter
+    if branch_filter.strip():
+        params["branch"] = branch_filter.strip()
+    if period_days:
+        params["date_from"] = (date.today() - timedelta(days=period_days - 1)).isoformat()
+        params["date_to"] = date.today().isoformat()
+
+    if st.button("Load Quality Lab", type="primary"):
         try:
-            response = requests.get(f"{api_url}/api/v1/executions", timeout=20)
-            response.raise_for_status()
-            st.session_state["relion_executions"] = response.json()["items"]
+            overview_response = requests.get(
+                f"{api_url}/api/v1/quality-lab/overview", params=params, timeout=30
+            )
+            overview_response.raise_for_status()
+            executions_response = requests.get(
+                f"{api_url}/api/v1/executions", params={**params, "limit": 100, "offset": 0}, timeout=30
+            )
+            executions_response.raise_for_status()
+            st.session_state["relion_quality_overview"] = overview_response.json()
+            st.session_state["relion_executions"] = executions_response.json()["items"]
+            st.session_state["relion_execution_total"] = executions_response.json()["total"]
         except requests.RequestException as exc:
-            api_error("Could not load execution history", exc)
+            api_error("Could not load Quality Lab", exc)
+
+    overview = st.session_state.get("relion_quality_overview")
+    if overview:
+        summary = overview["summary"]
+        metric_cols = st.columns(5)
+        metric_cols[0].metric("Executions", summary["executions"])
+        metric_cols[1].metric("Tests", summary["tests"])
+        metric_cols[2].metric("Passed", summary["passed"])
+        metric_cols[3].metric("Failed", summary["failed"])
+        metric_cols[4].metric("Pass rate", f'{summary["pass_rate"]:.1f}%' if summary["pass_rate"] is not None else "N/A")
+        trend = overview.get("daily_trend", [])
+        if trend:
+            st.subheader("Daily execution trend")
+            import pandas as pd
+            trend_frame = pd.DataFrame(trend).set_index("date")
+            st.line_chart(trend_frame[["passed", "failed", "skipped"]])
+        else:
+            st.info("No executions match the selected filters.")
+
     executions = st.session_state.get("relion_executions", [])
+    st.subheader("Execution history")
+    st.caption(f'Showing up to 100 recent executions. Matching executions: {st.session_state.get("relion_execution_total", 0)}')
     if executions:
         st.dataframe(executions, use_container_width=True, hide_index=True)
+        choices = {f'#{item["id"]} · {item["project"]} · {item["framework"]} · {item["status"]}': item["id"] for item in executions}
+        selected_execution = st.selectbox("Inspect execution", list(choices))
+        if st.button("Open execution details"):
+            try:
+                response = requests.get(
+                    f"{api_url}/api/v1/executions/{choices[selected_execution]}", timeout=30
+                )
+                response.raise_for_status()
+                st.session_state["relion_execution_detail"] = response.json()
+            except requests.RequestException as exc:
+                api_error("Could not load execution details", exc)
+        detail = st.session_state.get("relion_execution_detail")
+        if detail and detail["id"] == choices[selected_execution]:
+            st.subheader(f'Execution #{detail["id"]} · {detail["project"]}')
+            st.json(detail["summary"])
+            test_frame = detail.get("tests", [])
+            if test_frame:
+                st.dataframe(test_frame, use_container_width=True, hide_index=True)
+                failed_tests = [test for test in test_frame if test["status"] == "failed"]
+                for index, test in enumerate(failed_tests, start=1):
+                    with st.expander(f'Failure {index}: {test["name"]}'):
+                        st.write(test.get("error_message") or "No error message captured.")
+                        if test.get("stack_trace"):
+                            st.code(test["stack_trace"])
     else:
-        st.caption("No executions loaded yet. Refresh to query the API.")
+        st.caption("Load Quality Lab to view executions and metrics.")
 
 with discovery_tab:
     st.subheader("GitHub repository integrations")
