@@ -20,7 +20,7 @@
       "commit_sha": "b6f95f961ee31e6b753edb630b4efbd61f12274d",
       "path": "examples/multi-framework/cypress-junit.xml",
       "local_path": "samples/forge/cypress-junit.xml",
-      "content_sha256": "6a4bc1fa23b78fbb9cbd93571301dc130770e74a21de2d8945d5bd2fb863f790",
+      "content_sha256": "a68b27b068229e862cdefb81582d85059be942af96d7e08354f65b1263fc31aa",
       "format": "xml",
       "framework": "cypress",
       "source_kind": "authored_example",
