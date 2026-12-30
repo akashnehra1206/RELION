@@ -34,6 +34,7 @@
     at Context.eval (cypress/e2e/cart/checkout.cy.ts:67:31)
     at CheckoutPage.applyDiscount (cypress/support/page-objects/checkout.ts:89:12)</failure>
     </testcase>
+    <testcase classname="Cart.Checkout" name="should handle empty cart checkout" time="1.583"/>
   </testsuite>
 
   <testsuite name="API Endpoints" tests="3" failures="0" skipped="0" time="2.109" timestamp="2026-08-08T10:30:11Z">
