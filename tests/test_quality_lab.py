@@ -1,7 +1,7 @@
 from datetime import UTC, date, datetime
 
 from relion_api.db.base import Base
-from relion_api.db.models import Execution, Project, TestResultRecord
+from relion_api.db.models import Execution, Project, TestResultRecord as DBTestResultRecord
 from relion_api.routes.executions import get_execution, list_executions, quality_lab_overview
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -132,7 +132,7 @@ def test_get_execution_returns_test_failure_details_and_provenance():
         )
         db.flush()
         db.add(
-            TestResultRecord(
+            DBTestResultRecord(
                 execution_id=execution.id,
                 name="validateEconomistJobsJourney",
                 suite="economist.EconomistRegressionTest",
