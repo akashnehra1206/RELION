@@ -274,20 +274,26 @@ with history_tab:
                     )
                     framework_chart = (
                         alt.Chart(framework_long)
-                        .mark_bar(cornerRadius=3)
+                        .mark_bar(cornerRadius=4)
                         .encode(
-                            x=alt.X("framework:N", title=None, sort="-y"),
-                            y=alt.Y("Tests:Q", title="Test cases", stack="zero"),
+                            x=alt.X("framework:N", title=None),
+                            y=alt.Y("sum(Tests):Q", title="Test cases", stack="zero", scale=alt.Scale(domainMin=0)),
                             color=alt.Color(
                                 "Outcome:N",
                                 scale=alt.Scale(
                                     domain=["passed", "failed", "skipped"],
                                     range=["#22A06B", "#E05252", "#D6A84B"],
                                 ),
+                                legend=alt.Legend(title="Outcome", orient="bottom"),
                             ),
-                            tooltip=["framework:N", "Outcome:N", "Tests:Q"],
+                            order=alt.Order("Outcome:N", sort="ascending"),
+                            tooltip=[
+                                alt.Tooltip("framework:N", title="Framework"),
+                                alt.Tooltip("Outcome:N", title="Outcome"),
+                                alt.Tooltip("sum(Tests):Q", title="Test cases"),
+                            ],
                         )
-                        .properties(height=250)
+                        .properties(height=270)
                         .interactive()
                     )
                     st.altair_chart(framework_chart, use_container_width=True)
