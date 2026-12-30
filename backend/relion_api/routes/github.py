@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Depends
+import hmac
+import os
+
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -6,6 +9,14 @@ from relion_api.db.session import get_db
 from relion_api.services.github_ingestion import ingest_actions_artifact, ingest_repository_report
 
 router = APIRouter(prefix="/github", tags=["github-ingestion"])
+
+
+def _authorize_github_ingestion(supplied_key: str | None) -> None:
+    expected_key = os.getenv("RELION_GITHUB_INGESTION_KEY")
+    if not expected_key:
+        raise HTTPException(503, "GitHub ingestion is disabled until RELION_GITHUB_INGESTION_KEY is configured.")
+    if not supplied_key or not hmac.compare_digest(supplied_key, expected_key):
+        raise HTTPException(401, "Invalid GitHub ingestion key.")
 
 
 class ActionsArtifactRequest(BaseModel):
@@ -28,7 +39,9 @@ class RepositoryReportRequest(BaseModel):
 def ingest_github_actions_artifact(
     request: ActionsArtifactRequest,
     db: Session = Depends(get_db),
+    ingestion_key: str | None = Header(default=None, alias="X-RELION-GITHUB-INGESTION-KEY"),
 ) -> dict:
+    _authorize_github_ingestion(ingestion_key)
     return ingest_actions_artifact(
         db,
         repository=request.repository,
@@ -43,7 +56,9 @@ def ingest_github_actions_artifact(
 def ingest_github_repository_report(
     request: RepositoryReportRequest,
     db: Session = Depends(get_db),
+    ingestion_key: str | None = Header(default=None, alias="X-RELION-GITHUB-INGESTION-KEY"),
 ) -> dict:
+    _authorize_github_ingestion(ingestion_key)
     return ingest_repository_report(
         db,
         repository=request.repository,
