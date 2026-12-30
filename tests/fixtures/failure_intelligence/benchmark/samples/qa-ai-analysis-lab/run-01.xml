@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="checkout" tests="5" failures="1" skipped="0" time="12.4">
+  <testcase classname="e2e.auth" name="valid user can log in" time="1.4"/>
+  <testcase classname="e2e.catalog" name="user can add item to cart" time="2.1"/>
+  <testcase classname="e2e.checkout" name="user can complete checkout" time="5.8">
+    <failure message="Timeout 5000ms exceeded while waiting for locator [data-test=finish]"/>
+  </testcase>
+  <testcase classname="api.products" name="products endpoint returns 200" time="1.0"/>
+  <testcase classname="api.orders" name="order creation returns expected status code" time="2.1"/>
+</testsuite>
