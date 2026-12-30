@@ -1,5 +1,6 @@
 import base64
 import io
+import json
 import os
 import re
 import zipfile
@@ -75,7 +76,7 @@ def _normalise_report(raw: bytes, filename: str) -> ReportEnvelope:
     suffix = PurePosixPath(filename).suffix.lower()
     try:
         if suffix == ".json":
-            return normalize_json_report(__import__("json").loads(raw), filename=filename)
+            return normalize_json_report(json.loads(raw), filename=filename)
         if suffix == ".xml":
             return normalize_junit_xml(raw, filename=filename)
     except (ValueError, TypeError, UnicodeDecodeError) as exc:
