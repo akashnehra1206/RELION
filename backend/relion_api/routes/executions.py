@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from relion_api.db.models import Execution, Project
 from relion_api.services.failure_clustering import cluster_failures
+from relion_api.services.failure_trends import build_failure_trends
 from relion_api.db.session import get_db
 
 router = APIRouter(tags=["executions"])
@@ -140,6 +141,33 @@ def quality_lab_failure_clusters(
     result = cluster_failures(rows, limit=limit)
     result["filters"] = {
         "project": project, "framework": framework, "branch": branch,
+        "date_from": date_from.isoformat() if date_from else None,
+        "date_to": date_to.isoformat() if date_to else None,
+    }
+    return result
+
+
+@router.get("/quality-lab/failure-trends")
+def quality_lab_failure_trends(
+    project: str | None = None,
+    framework: str | None = None,
+    branch: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Return daily execution trends and evidence-backed flaky-test candidates."""
+    query = _filters(project, framework, None, branch, date_from, date_to)
+    rows = db.scalars(
+        query.options(selectinload(Execution.tests))
+        .order_by(Execution.created_at.asc(), Execution.id.asc())
+    ).all()
+    result = build_failure_trends(rows, limit=limit)
+    result["filters"] = {
+        "project": project,
+        "framework": framework,
+        "branch": branch,
         "date_from": date_from.isoformat() if date_from else None,
         "date_to": date_to.isoformat() if date_to else None,
     }
