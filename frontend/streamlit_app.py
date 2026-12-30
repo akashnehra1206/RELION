@@ -601,7 +601,7 @@ with benchmark_tab:
     benchmark_root = repository_root / "tests" / "fixtures" / "failure_intelligence"
     manifest_path = benchmark_root / "benchmark" / "manifest.json"
     synthetic_path = benchmark_root / "failure_corpus.json"
-    external_sample_path = benchmark_root / "benchmark" / "samples" / "forge" / "cypress-junit.xml"
+    acquired_samples_root = benchmark_root / "benchmark"
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         synthetic = json.loads(synthetic_path.read_text(encoding="utf-8"))
@@ -626,9 +626,19 @@ with benchmark_tab:
             record_frame = pd.DataFrame(records)
             columns = [key for key in ["source_id", "path", "format", "framework", "source_kind", "licence_review_status", "sensitive_data_review_status", "label_status", "partition"] if key in record_frame.columns]
             st.dataframe(record_frame[columns], use_container_width=True, hide_index=True)
-            if external_sample_path.is_file():
-                with st.expander("Preview acquired JUnit XML sample"):
-                    st.code(external_sample_path.read_text(encoding="utf-8"), language="xml")
+            for record in records:
+                sample_path = acquired_samples_root / record.get("local_path", "")
+                if sample_path.is_file():
+                    label = f"{record.get('source_id')} · {record.get('path')}"
+                    with st.expander(label):
+                        st.caption(
+                            f"{record.get('framework')} · {record.get('format')} · "
+                            f"SHA-256: {record.get('content_sha256')}"
+                        )
+                        if record.get("format") == "xml":
+                            st.code(sample_path.read_text(encoding="utf-8"), language="xml")
+                        elif record.get("format") == "json":
+                            st.json(json.loads(sample_path.read_text(encoding="utf-8")))
         else:
             st.info("No external benchmark records have been acquired.")
         st.markdown("#### Synthetic classifier scenarios")
