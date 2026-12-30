@@ -350,18 +350,52 @@ with history_tab:
             detail = st.session_state.get("relion_execution_detail")
             if detail and detail.get("id") == choices[selected_execution]:
                 st.markdown(f"##### Execution #{detail['id']} · {detail['project']}")
-                st.json(detail.get("summary", {}))
+                detail_summary = detail.get("summary", {})
+                detail_kpis = st.columns(5)
+                for column, label in zip(
+                    detail_kpis, ["total", "passed", "failed", "skipped", "unknown"]
+                ):
+                    column.metric(label.title(), detail_summary.get(label, 0))
+
                 test_rows = detail.get("tests", [])
                 if test_rows:
-                    st.dataframe(pd.DataFrame(test_rows), use_container_width=True, hide_index=True)
+                    test_frame = pd.DataFrame(test_rows)
+                    visible_columns = [
+                        column for column in
+                        ["name", "suite", "status", "duration_ms", "error_message"]
+                        if column in test_frame.columns
+                    ]
+                    st.dataframe(
+                        test_frame[visible_columns],
+                        use_container_width=True,
+                        hide_index=True,
+                        column_config={
+                            "name": st.column_config.TextColumn("Test case", width="large"),
+                            "suite": st.column_config.TextColumn("Suite", width="large"),
+                            "status": st.column_config.TextColumn("Result", width="small"),
+                            "duration_ms": st.column_config.NumberColumn("Duration", format="%d ms"),
+                            "error_message": st.column_config.TextColumn("Failure message", width="large"),
+                        },
+                    )
                     failed_tests = [test for test in test_rows if test.get("status") == "failed"]
                     for index, test in enumerate(failed_tests, start=1):
                         with st.expander(f"Failure {index}: {test.get('name', 'Unnamed test')}"):
-                            st.write(test.get("error_message") or "No error message captured.")
+                            st.markdown("**Failure message**")
+                            st.code(test.get("error_message") or "No error message captured.")
                             if test.get("stack_trace"):
-                                st.code(test["stack_trace"])
+                                st.markdown("**Stack trace**")
+                                st.code(test["stack_trace"], language="text")
                 else:
                     st.caption("No test-level detail was returned for this execution.")
+
+                observations = detail.get("observations", [])
+                if observations:
+                    with st.expander(f"Ingestion provenance ({len(observations)})"):
+                        st.dataframe(
+                            pd.DataFrame(observations),
+                            use_container_width=True,
+                            hide_index=True,
+                        )
         else:
             st.info("No executions match the selected filters. Clear filters or widen the time window.")
     else:
