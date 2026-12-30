@@ -112,6 +112,7 @@ def scan_repositories(db: Session) -> dict:
                             framework=item.framework,
                         )
                     except Exception as exc:
+                        db.rollback()
                         results.append(
                             {
                                 "integration_id": item.id,
