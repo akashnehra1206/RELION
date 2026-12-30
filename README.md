@@ -2,45 +2,77 @@
 
 Framework-independent QA productivity and test intelligence platform.
 
-## Foundation stack
+## Current architecture
+
 - Streamlit frontend
-- FastAPI ingestion API
+- FastAPI ingestion and analytics API
 - MySQL 8.4 persistence
 - SQLAlchemy ORM and Alembic migrations
 - Pydantic canonical report contract
+- Read-only GitHub Actions artifact and committed-report ingestion
+- Repository discovery with a configurable polling scheduler
+- Quality Lab with execution analytics, recurring failure clusters, failure trends and flaky-test candidates
 
-## Ingestion sources
-1. GitHub Actions artifact pull
-2. GitHub repository report pull
-3. Manual JSON/JUnit XML upload
-4. RELION Local Agent (background monitor and CLI)
+## Ingestion paths
 
-All adapters converge on a shared normalisation, deduplication and persistence pipeline.
+1. Manual JSON and JUnit XML upload with preview and persistence.
+2. GitHub Actions artifact ingestion.
+3. GitHub repository report ingestion from a pinned commit.
+4. Registered repository discovery, manually or through the optional scheduler.
+
+All operational report adapters converge on the shared normalisation, deduplication and persistence pipeline. RELION currently accepts JSON and JUnit XML report files; it does not ingest arbitrary Allure report bundles, screenshots, videos or traces.
 
 ## Local development
+
 Requires Python 3.11+ and Docker Desktop.
 
 ```bash
 cp .env.example .env
 docker compose up -d mysql
 python -m venv .venv
-# Windows PowerShell: .venv\\Scripts\\Activate.ps1
+# Windows PowerShell: .venv\Scripts\Activate.ps1
 # macOS/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
 alembic upgrade head
 uvicorn relion_api.main:app --reload
 ```
-In another terminal: `streamlit run frontend/streamlit_app.py`.
 
-API health: http://localhost:8000/health
-API docs: http://localhost:8000/docs
+In another terminal:
 
-## Current scope
-Manual upload supports JSON and JUnit XML preview and database persistence. Execution history and per-execution detail are available through the API. GitHub Actions, repository pull and Local Agent adapters are subsequent implementation tasks.
+```bash
+streamlit run frontend/streamlit_app.py
+```
+
+- API health: http://localhost:8000/health
+- API docs: http://localhost:8000/docs
+
+## Quality Lab
+
+The Quality Lab reads operational executions persisted in MySQL. It includes execution summaries, framework coverage, recurring failure clusters, daily failure trends, flaky-test candidates, execution detail and ingestion provenance.
+
+Failure categories are deterministic diagnostic suggestions based on captured error evidence. They are not confirmed root causes.
+
+## Failure-intelligence benchmark assets
+
+Benchmark assets are kept separate from operational MySQL project data.
+
+- The synthetic failure corpus currently contains 13 fictional scenarios for classifier tests.
+- The external source registry tracks five candidate repositories.
+- One authored JUnit XML example from `evoveotech/testreport-forge` is acquired, hash-pinned and approved for the current fixture set.
+- The remaining candidate repositories are not equivalent to acquired datasets. Some have unresolved licence gates and remain reference-only.
+- Benchmark fixtures are not automatically loaded into the operational Quality Lab.
+
+See [the source registry](docs/architecture/rel-008-source-registry.md) and [the Failure Intelligence architecture](docs/architecture/rel-008-failure-intelligence.md) for provenance and licence rules.
+
+## CI checks
+
+GitHub Actions installs the development dependencies, runs Ruff lint checks, validates the benchmark manifest and runs the pytest suite.
 
 ## Product principles
+
 - Preserve genuine test failures. Never turn failures into passes to make CI green.
 - Separate test execution outcome from report-ingestion outcome.
 - Retain source provenance and original report evidence metadata.
 - Deduplicate repeated delivery of the same execution.
 - Never upload source code, secrets or unrelated local files by default.
+- Keep external benchmark assets separate from operational project data.
