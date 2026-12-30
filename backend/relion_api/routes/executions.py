@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from relion_api.db.models import Execution, Project
+from relion_api.services.failure_clustering import cluster_failures
 from relion_api.db.session import get_db
 
 router = APIRouter(tags=["executions"])
@@ -118,6 +119,31 @@ def quality_lab_overview(
         bucket["skipped"] += row.skipped
 
     return {"summary": totals, "daily_trend": list(by_day.values())}
+
+
+@router.get("/quality-lab/failure-clusters")
+def quality_lab_failure_clusters(
+    project: str | None = None,
+    framework: str | None = None,
+    branch: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Return recurring failure groups within the selected execution window."""
+    query = _filters(project, framework, None, branch, date_from, date_to)
+    rows = db.scalars(
+        query.options(selectinload(Execution.tests))
+        .order_by(Execution.created_at.desc(), Execution.id.desc())
+    ).all()
+    result = cluster_failures(rows, limit=limit)
+    result["filters"] = {
+        "project": project, "framework": framework, "branch": branch,
+        "date_from": date_from.isoformat() if date_from else None,
+        "date_to": date_to.isoformat() if date_to else None,
+    }
+    return result
 
 
 @router.get("/executions/{execution_id}")
