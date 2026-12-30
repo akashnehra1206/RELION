@@ -1,4 +1,3 @@
-import os
 
 import requests
 import streamlit as st
@@ -63,9 +62,10 @@ with upload_tab:
         st.info("Choose a JSON or JUnit XML report to begin.")
 
 with history_tab:
+    from datetime import date, timedelta
+
     import altair as alt
     import pandas as pd
-    from datetime import date, timedelta
 
     st.markdown(
         """

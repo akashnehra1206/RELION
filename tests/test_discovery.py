@@ -1,11 +1,10 @@
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
-
 from relion_api.db.base import Base
 from relion_api.db.models import RepositoryIntegration
 from relion_api.services import discovery
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
 
 
 def _db():

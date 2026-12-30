@@ -1,5 +1,5 @@
 """Read-only GitHub discovery for registered repositories."""
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -130,7 +130,7 @@ def scan_repositories(db: Session) -> dict:
                     item.last_run_id = run_id
                     db.commit()
                     discovered += 1
-                item.last_checked_at = datetime.now(timezone.utc)
+                item.last_checked_at = datetime.now(UTC)
                 db.commit()
                 if not discovered and not any(
                     row.get("integration_id") == item.id
@@ -155,13 +155,13 @@ def scan_repositories(db: Session) -> dict:
                         framework=item.framework,
                     )
                     item.last_commit_sha = commit_sha
-                    item.last_checked_at = datetime.now(timezone.utc)
+                    item.last_checked_at = datetime.now(UTC)
                     db.commit()
                     results.append(
                         {"integration_id": item.id, "commit_sha": commit_sha, **result}
                     )
                 else:
-                    item.last_checked_at = datetime.now(timezone.utc)
+                    item.last_checked_at = datetime.now(UTC)
                     db.commit()
                     results.append(
                         {"integration_id": item.id, "status": "no_report_change"}

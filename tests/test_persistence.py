@@ -1,9 +1,10 @@
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
 from relion_api.db.base import Base
 from relion_api.db.models import Execution, IngestionObservation
 from relion_api.services.normalizer import normalize_junit_xml
 from relion_api.services.persistence import persist_report
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
 
 def test_persist_and_deduplicate_report():
     engine = create_engine("sqlite:///:memory:")

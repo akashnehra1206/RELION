@@ -1,6 +1,8 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import StrEnum
+
 from pydantic import BaseModel, Field
+
 
 class SourceType(StrEnum):
     GITHUB_ACTIONS = "github_actions"
@@ -37,7 +39,7 @@ class ReportEnvelope(BaseModel):
     framework: str = "unknown"
     execution_id: str
     source_type: SourceType
-    generated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     started_at: datetime | None = None
     duration_ms: int | None = Field(default=None, ge=0)
     branch: str | None = None

@@ -5,13 +5,12 @@ import zipfile
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
-
 from relion_api.contracts.report import SourceType
 from relion_api.db.base import Base
 from relion_api.db.models import Execution, IngestionObservation
 from relion_api.services import github_ingestion
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
 
 
 def _report_bytes() -> bytes:

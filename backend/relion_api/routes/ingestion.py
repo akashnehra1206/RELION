@@ -1,7 +1,9 @@
 import json
 from pathlib import Path
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
+
 from relion_api.db.session import get_db
 from relion_api.services.normalizer import normalize_json_report, normalize_junit_xml
 from relion_api.services.persistence import persist_report

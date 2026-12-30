@@ -1,11 +1,11 @@
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from relion_api.db.session import get_db
 from relion_api.db.models import Execution, Project
+from relion_api.db.session import get_db
 
 router = APIRouter(tags=["executions"])
 
@@ -28,9 +28,9 @@ def _filtered_query(
     if branch:
         query = query.where(Execution.branch == branch)
     if date_from:
-        query = query.where(Execution.created_at >= datetime.combine(date_from, time.min, timezone.utc))
+        query = query.where(Execution.created_at >= datetime.combine(date_from, time.min, UTC))
     if date_to:
-        query = query.where(Execution.created_at < datetime.combine(date_to + timedelta(days=1), time.min, timezone.utc))
+        query = query.where(Execution.created_at < datetime.combine(date_to + timedelta(days=1), time.min, UTC))
     return query
 
 
