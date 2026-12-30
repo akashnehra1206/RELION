@@ -88,9 +88,14 @@ def test_actions_scan_paginates_until_saved_cursor(monkeypatch):
 
     def request(url):
         requested_urls.append(url)
-        if "page=1" in url:
+        from urllib.parse import parse_qs, urlparse
+
+        page = parse_qs(urlparse(url).query).get("page", ["1"])[0]
+        if page == "1":
             return {"workflow_runs": [{"id": run_id} for run_id in range(300, 200, -1)]}
-        return {"workflow_runs": [{"id": 5}, {"id": 4}]}
+        if page == "2":
+            return {"workflow_runs": [{"id": 5}, {"id": 4}]}
+        return {"workflow_runs": []}
 
     monkeypatch.setattr(discovery, "_request", request)
 
