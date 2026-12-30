@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -10,21 +11,34 @@ from relion_api.services.persistence import persist_report
 
 router = APIRouter(tags=["ingestion"])
 ALLOWED_SUFFIXES = {".json", ".xml"}
-MAX_BYTES = 25 * 1024 * 1024
+
+
+def _max_upload_bytes() -> int:
+    try:
+        limit_mb = int(os.getenv("RELION_MAX_UPLOAD_MB", "25"))
+    except ValueError as exc:
+        raise HTTPException(500, "RELION_MAX_UPLOAD_MB must be a positive integer.") from exc
+    if limit_mb < 1:
+        raise HTTPException(500, "RELION_MAX_UPLOAD_MB must be a positive integer.")
+    return limit_mb * 1024 * 1024
+
 
 def _normalise(raw: bytes, suffix: str, filename: str):
     if suffix == ".json":
         return normalize_json_report(json.loads(raw), filename=filename)
     return normalize_junit_xml(raw, filename=filename)
 
+
 async def _read_upload(file: UploadFile) -> tuple[str, bytes]:
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED_SUFFIXES:
         raise HTTPException(415, "Supported report formats: JSON and JUnit XML.")
-    raw = await file.read(MAX_BYTES + 1)
-    if len(raw) > MAX_BYTES:
-        raise HTTPException(413, "Report exceeds the 25 MB development limit.")
+    max_bytes = _max_upload_bytes()
+    raw = await file.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        raise HTTPException(413, f"Report exceeds the {max_bytes // (1024 * 1024)} MB upload limit.")
     return suffix, raw
+
 
 @router.post("/ingestions/preview")
 async def preview_report(file: UploadFile = File(...)) -> dict:
@@ -33,7 +47,9 @@ async def preview_report(file: UploadFile = File(...)) -> dict:
         report = _normalise(raw, suffix, file.filename or "report")
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, f"Could not parse report: {exc}") from exc
-    return {"status": "preview", "source_type": "manual_upload", "original_filename": file.filename, "report": report.model_dump(mode="json")}
+    return {"status": "preview", "source_type": "manual_upload", "original_filename": file.filename,
+            "report": report.model_dump(mode="json")}
+
 
 @router.post("/ingestions")
 async def ingest_report(file: UploadFile = File(...), db: Session = Depends(get_db)) -> dict:
@@ -44,5 +60,6 @@ async def ingest_report(file: UploadFile = File(...), db: Session = Depends(get_
         raise HTTPException(422, f"Could not parse report: {exc}") from exc
     execution, created = persist_report(db, report, raw)
     return {"status": "ingested" if created else "duplicate", "execution_id": execution.id,
-        "project": execution.project.slug, "framework": execution.framework,
-        "summary": {"total": execution.total, "passed": execution.passed, "failed": execution.failed, "skipped": execution.skipped}}
+            "project": execution.project.slug, "framework": execution.framework,
+            "summary": {"total": execution.total, "passed": execution.passed,
+                        "failed": execution.failed, "skipped": execution.skipped}}
