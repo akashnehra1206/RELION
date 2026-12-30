@@ -2,10 +2,11 @@
 
 Framework-independent QA productivity and test intelligence platform.
 
-## Foundation
+## Foundation stack
 - Streamlit frontend
 - FastAPI ingestion API
-- MySQL persistence target
+- MySQL 8.4 persistence
+- SQLAlchemy ORM and Alembic migrations
 - Pydantic canonical report contract
 
 ## Ingestion sources
@@ -23,16 +24,23 @@ Requires Python 3.11+ and Docker Desktop.
 cp .env.example .env
 docker compose up -d mysql
 python -m venv .venv
+# Windows PowerShell: .venv\\Scripts\\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
+alembic upgrade head
 uvicorn relion_api.main:app --reload
 ```
 In another terminal: `streamlit run frontend/streamlit_app.py`.
 
-This is a foundation scaffold. Manual ingestion currently previews and normalises reports; database persistence and source connectors are subsequent tasks.
+API health: http://localhost:8000/health
+API docs: http://localhost:8000/docs
 
-## Principles
-- Preserve genuine test failures.
-- Separate test execution outcome from ingestion outcome.
-- Retain source provenance and diagnostic evidence.
+## Current scope
+Manual upload supports JSON and JUnit XML preview and database persistence. Execution history and per-execution detail are available through the API. GitHub Actions, repository pull and Local Agent adapters are subsequent implementation tasks.
+
+## Product principles
+- Preserve genuine test failures. Never turn failures into passes to make CI green.
+- Separate test execution outcome from report-ingestion outcome.
+- Retain source provenance and original report evidence metadata.
 - Deduplicate repeated delivery of the same execution.
 - Never upload source code, secrets or unrelated local files by default.
