@@ -1,3 +1,5 @@
+import pytest
+from fastapi import HTTPException
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
@@ -23,16 +25,17 @@ def test_register_actions_repository_and_reject_duplicate(monkeypatch):
         )
         assert item.enabled is True
         assert item.last_run_id is None
-        try:
+        with pytest.raises(HTTPException) as exc_info:
             discovery.register_repository(
-                db, repository=item.repository, project="playwright",
-                framework="playwright", source_type="actions",
+                db,
+                repository=item.repository,
+                project="playwright",
+                framework="playwright",
+                source_type="actions",
                 artifact_name="playwright-relion-report",
             )
-        except Exception as exc:
-            assert getattr(exc, "status_code", None) == 409
-        else:
-            raise AssertionError("Duplicate repository source must be rejected.")
+
+        assert exc_info.value.status_code == 409
 
 
 def test_actions_scan_ingests_only_runs_newer_than_cursor(monkeypatch):
