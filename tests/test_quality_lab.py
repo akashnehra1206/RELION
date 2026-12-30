@@ -1,8 +1,8 @@
 from datetime import UTC, date, datetime
 
 from relion_api.db.base import Base
-from relion_api.db.models import Execution, Project
-from relion_api.routes.executions import list_executions, quality_lab_overview
+from relion_api.db.models import Execution, Project, TestResultRecord
+from relion_api.routes.executions import get_execution, list_executions, quality_lab_overview
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -120,3 +120,43 @@ def test_quality_lab_empty_dataset_returns_no_pass_rate():
             "skipped": 0, "unknown": 0, "pass_rate": None,
         }
         assert result["daily_trend"] == []
+
+def test_get_execution_returns_test_failure_details_and_provenance():
+    with _db() as db:
+        project = Project(slug="web", display_name="Web")
+        db.add(project)
+        db.flush()
+        execution = _execution(
+            db, project, "selenium", "failed", "main",
+            datetime(2026, 12, 30, tzinfo=UTC), 1, 0, 1, 0,
+        )
+        db.flush()
+        db.add(
+            TestResultRecord(
+                execution_id=execution.id,
+                name="validateEconomistJobsJourney",
+                suite="economist.EconomistRegressionTest",
+                status="failed",
+                duration_ms=11618,
+                error_message="Expected Logon but found Sign in or create an account",
+                stack_trace="org.junit.ComparisonFailure: expected Logon",
+            )
+        )
+        db.commit()
+
+        result = get_execution(execution.id, db)
+
+        assert result["id"] == execution.id
+        assert result["project"] == "web"
+        assert result["framework"] == "selenium"
+        assert result["summary"]["failed"] == 1
+        assert result["tests"] == [{
+            "name": "validateEconomistJobsJourney",
+            "suite": "economist.EconomistRegressionTest",
+            "status": "failed",
+            "duration_ms": 11618,
+            "error_message": "Expected Logon but found Sign in or create an account",
+            "stack_trace": "org.junit.ComparisonFailure: expected Logon",
+        }]
+        assert result["observations"] == []
+
