@@ -107,7 +107,7 @@ def test_actions_scan_paginates_until_saved_cursor(monkeypatch):
         def request(url):
             requested_urls.append(url)
             if "page=1" in url:
-                return {"workflow_runs": [{"id": 30}, {"id": 20}]}
+                return {"workflow_runs": [{"id": run_id} for run_id in range(300, 200, -1)]}
             return {"workflow_runs": [{"id": 5}, {"id": 4}]}
 
         monkeypatch.setattr(discovery, "_request", request)
@@ -124,8 +124,8 @@ def test_actions_scan_paginates_until_saved_cursor(monkeypatch):
         discovery.scan_repositories(db)
 
         assert len(requested_urls) == 2
-        assert ingested == [20, 30]
-        assert item.last_run_id == 30
+        assert ingested == list(range(201, 301))
+        assert item.last_run_id == 300
 
 
 def test_actions_scan_does_not_advance_cursor_past_failed_run(monkeypatch):
