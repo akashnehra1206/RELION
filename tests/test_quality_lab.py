@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -100,8 +100,8 @@ def test_quality_lab_date_range_includes_both_calendar_days_and_status_filter():
 
         result = list_executions(
             project="web", framework="playwright", status="passed", branch="main",
-            date_from=__import__("datetime").date(2026, 12, 29),
-            date_to=__import__("datetime").date(2026, 12, 30),
+            date_from=date(2026, 12, 29),
+            date_to=date(2026, 12, 30),
             limit=10, offset=0, db=db,
         )
 
