@@ -349,6 +349,71 @@ with history_tab:
         except requests.RequestException as exc:
             api_error("Could not load failure intelligence", exc)
 
+        st.markdown("#### Failure trends and flakiness")
+        st.caption(
+            "Daily outcome movement and tests that alternate between passing and failing. "
+            "Flaky results are evidence-backed candidates, not confirmed diagnoses."
+        )
+        try:
+            trend_params = {
+                key: value for key, value in params.items()
+                if key in {"project", "framework", "branch", "date_from", "date_to"}
+            }
+            trend_response = requests.get(
+                f"{api_url}/api/v1/quality-lab/failure-trends",
+                params=trend_params,
+                timeout=30,
+            )
+            trend_response.raise_for_status()
+            trend_data = trend_response.json()
+            overall = trend_data["trend"]["overall"]
+            trend_kpis = st.columns(4)
+            trend_kpis[0].metric("Pass rate", f"{overall['pass_rate']:.1f}%" if overall["pass_rate"] is not None else "N/A")
+            trend_kpis[1].metric("Failure rate", f"{overall['failure_rate']:.1f}%" if overall["failure_rate"] is not None else "N/A")
+            trend_kpis[2].metric("Tests observed", overall["tests"])
+            trend_kpis[3].metric("Flaky candidates", trend_data["flaky_candidates"]["count"])
+
+            daily = trend_data["trend"]["daily"]
+            if daily:
+                trend_frame = pd.DataFrame(daily).set_index("date")
+                st.markdown("**Daily test outcomes**")
+                st.line_chart(trend_frame[["passed", "failed", "skipped", "unknown"]])
+                st.markdown("**Daily pass rate**")
+                st.line_chart(trend_frame[["pass_rate"]])
+            else:
+                st.info("No trend data exists for the selected filters.")
+
+            policy = trend_data["flakiness_policy"]
+            st.caption(
+                f"Candidate policy: at least {policy['minimum_observations']} distinct executions, "
+                f"{policy['minimum_passed']} passes, {policy['minimum_failed']} failures and "
+                f"{policy['minimum_transitions']} outcome transitions; failure rate "
+                f"{policy['failure_rate_min']:.0%}–{policy['failure_rate_max']:.0%}."
+            )
+            candidates = trend_data["flaky_candidates"]["items"]
+            if candidates:
+                candidate_frame = pd.DataFrame(candidates)
+                st.dataframe(
+                    candidate_frame[
+                        ["project", "test_name", "observations", "passed", "failed",
+                         "failure_rate", "transitions", "first_seen", "last_seen"]
+                    ],
+                    use_container_width=True,
+                    hide_index=True,
+                )
+                for candidate in candidates:
+                    with st.expander(
+                        f"{candidate['project']} · {candidate['test_name']} · "
+                        f"{candidate['failure_rate']:.1f}% failure rate"
+                    ):
+                        st.write(f"**Identity:** {candidate['test_identity']}")
+                        st.write(f"**Frameworks:** {', '.join(candidate['frameworks']) or 'N/A'}")
+                        st.dataframe(candidate["history"], use_container_width=True, hide_index=True)
+            else:
+                st.info("No tests currently meet the flaky-candidate evidence policy.")
+        except requests.RequestException as exc:
+            api_error("Could not load failure trends", exc)
+
         st.markdown("#### Execution explorer")
         st.caption(
             f"Showing {len(executions)} of {st.session_state.get('relion_execution_total', 0)} matching executions. "
