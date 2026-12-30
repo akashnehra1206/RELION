@@ -61,7 +61,7 @@ class IngestionObservation(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     execution_id: Mapped[int] = mapped_column(ForeignKey("executions.id", ondelete="CASCADE"), index=True)
     source_type: Mapped[str] = mapped_column(String(40), index=True)
-    source_reference: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    source_reference: Mapped[str | None] = mapped_column(String(500), nullable=True)
     original_filename: Mapped[str | None] = mapped_column(String(500), nullable=True)
     content_sha256: Mapped[str] = mapped_column(String(64), index=True)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
