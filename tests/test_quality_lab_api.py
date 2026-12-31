@@ -1,0 +1,183 @@
+from datetime import UTC, datetime
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from relion_api.db.base import Base
+from relion_api.db.models import Execution, Project, TestResultRecord
+from relion_api.db.session import get_db
+from relion_api.routes.executions import router as executions_router
+
+
+def _client_with_persisted_executions() -> tuple[TestClient, Session]:
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    db = session_factory()
+
+    project = Project(slug="economist", display_name="Economist")
+    db.add(project)
+    db.flush()
+
+    real_failure = Execution(
+        project_id=project.id,
+        fingerprint="economist-selenium-real-2026-12-30",
+        external_execution_id="selenium-run-52708888848",
+        framework="selenium",
+        status="failed",
+        total=1,
+        passed=0,
+        failed=1,
+        skipped=0,
+        unknown=0,
+        generated_at=datetime(2026, 12, 30, 10, tzinfo=UTC),
+        created_at=datetime(2026, 12, 30, 10, tzinfo=UTC),
+        branch="main",
+        metadata_json={
+            "data_class": "real",
+            "environment": "development",
+            "data_origin": "github_actions",
+        },
+    )
+    synthetic_pass = Execution(
+        project_id=project.id,
+        fingerprint="economist-playwright-synthetic-2026-12-31",
+        external_execution_id="playwright-synthetic-1",
+        framework="playwright",
+        status="passed",
+        total=2,
+        passed=2,
+        failed=0,
+        skipped=0,
+        unknown=0,
+        generated_at=datetime(2026, 12, 31, 10, tzinfo=UTC),
+        created_at=datetime(2026, 12, 31, 10, tzinfo=UTC),
+        branch="main",
+        metadata_json={
+            "data_class": "synthetic",
+            "environment": "development",
+            "data_origin": "manual_upload",
+        },
+    )
+    db.add_all([real_failure, synthetic_pass])
+    db.flush()
+    db.add(
+        TestResultRecord(
+            execution_id=real_failure.id,
+            name="validateEconomistJobsJourney",
+            suite="economist.EconomistRegressionTest",
+            status="failed",
+            duration_ms=11618,
+            error_message="Expected Logon but found Sign in or create an account",
+            stack_trace="org.junit.ComparisonFailure: expected Logon",
+        )
+    )
+    db.add(
+        TestResultRecord(
+            execution_id=synthetic_pass.id,
+            name="homepage loads",
+            suite="smoke",
+            status="passed",
+        )
+    )
+    db.commit()
+
+    app = FastAPI()
+    app.include_router(executions_router, prefix="/api/v1")
+
+    def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    return TestClient(app), db
+
+
+def test_quality_lab_and_failure_intelligence_read_persisted_data_through_api():
+    client, db = _client_with_persisted_executions()
+    try:
+        overview = client.get(
+            "/api/v1/quality-lab/overview",
+            params={
+                "project": "economist",
+                "data_class": "real",
+                "environment": "development",
+                "date_from": "2026-12-30",
+                "date_to": "2026-12-31",
+            },
+        )
+        assert overview.status_code == 200
+        assert overview.json()["summary"] == {
+            "executions": 1,
+            "tests": 1,
+            "passed": 0,
+            "failed": 1,
+            "skipped": 0,
+            "unknown": 0,
+            "pass_rate": 0.0,
+        }
+        assert overview.json()["daily_trend"] == [
+            {
+                "date": "2026-12-30",
+                "executions": 1,
+                "passed": 0,
+                "failed": 1,
+                "skipped": 0,
+            }
+        ]
+
+        clusters = client.get(
+            "/api/v1/quality-lab/failure-clusters",
+            params={
+                "project": "economist",
+                "framework": "selenium",
+                "data_class": "real",
+                "environment": "development",
+            },
+        )
+        assert clusters.status_code == 200
+        cluster_result = clusters.json()
+        assert cluster_result["total_clusters"] == 1
+        assert cluster_result["total_failures"] == 1
+        cluster = cluster_result["items"][0]
+        assert cluster["category"] == "assertion"
+        assert cluster["sample_test"] == "validateEconomistJobsJourney"
+        assert cluster["frameworks"] == {"selenium": 1}
+
+        execution_id = db.query(Execution).filter_by(framework="selenium").one().id
+        detail = client.get(f"/api/v1/executions/{execution_id}")
+        assert detail.status_code == 200
+        detail_result = detail.json()
+        assert detail_result["data_class"] == "real"
+        assert detail_result["data_origin"] == "github_actions"
+        assert detail_result["summary"]["failed"] == 1
+        assert detail_result["tests"][0]["status"] == "failed"
+        assert detail_result["tests"][0]["error_message"] == (
+            "Expected Logon but found Sign in or create an account"
+        )
+        assert detail_result["tests"][0]["stack_trace"] == (
+            "org.junit.ComparisonFailure: expected Logon"
+        )
+
+        inventory = client.get("/api/v1/quality-lab/data-inventory")
+        assert inventory.status_code == 200
+        assert inventory.json()["total_executions"] == 2
+        assert inventory.json()["data_classes"] == {
+            "benchmark": 0,
+            "synthetic": 1,
+            "real": 1,
+            "legacy_unclassified": 0,
+        }
+        assert inventory.json()["origins"] == {
+            "github_actions": 1,
+            "manual_upload": 1,
+        }
+    finally:
+        client.close()
+        db.close()
