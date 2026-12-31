@@ -1,16 +1,17 @@
 import base64
+import io
 import json
 import os
 import re
 from typing import Any
 from urllib.parse import quote
+from pathlib import PurePosixPath
 
 import requests
+import zipfile
 from fastapi import HTTPException
-from sqlalchemy import select
 
 from relion_api.contracts.report import ReportEnvelope, SourceType
-from relion_api.db.models import TestResultRecord
 from relion_api.services.evidence_archive import extract_execution_evidence
 from relion_api.services.normalizer import normalize_json_report, normalize_junit_xml
 from relion_api.services.persistence import persist_report
