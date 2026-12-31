@@ -75,6 +75,10 @@ def save_evidence(
         if existing is None:
             raise
         return existing, False
+    except Exception:
+        db.rollback()
+        destination.unlink(missing_ok=True)
+        raise
     db.refresh(artifact)
     return artifact, True
 
