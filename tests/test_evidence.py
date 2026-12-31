@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
 from sqlalchemy.orm import Session
 
 from relion_api.db.base import Base
@@ -11,7 +12,11 @@ from relion_api.routes.evidence import router
 
 def _client(tmp_path, monkeypatch):
     monkeypatch.setenv("RELION_EVIDENCE_STORAGE_PATH", str(tmp_path / "evidence"))
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     Base.metadata.create_all(engine)
     db = Session(engine)
     project = Project(slug="evidence-project", display_name="Evidence project")
