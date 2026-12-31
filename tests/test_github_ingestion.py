@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from relion_api.contracts.report import SourceType
 from relion_api.db.base import Base
 from relion_api.db.models import EvidenceArtifact, Execution, IngestionObservation
-from relion_api.services import github_ingestion
+from relion_api.services import evidence_archive, github_ingestion
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
@@ -173,6 +173,6 @@ def test_evidence_extraction_rejects_zip_path_traversal():
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("../outside.png", b"unsafe")
     with pytest.raises(HTTPException) as exc_info:
-        github_ingestion._extract_execution_evidence(_db(), buffer.getvalue(), 1)
+        evidence_archive.extract_execution_evidence(_db(), buffer.getvalue(), 1)
 
     assert exc_info.value.status_code == 422
