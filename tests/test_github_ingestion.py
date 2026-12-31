@@ -86,7 +86,7 @@ def test_actions_artifact_ingestion_preserves_failure_and_provenance(monkeypatch
         assert execution.metadata_json["data_class"] == "real"
         assert execution.metadata_json["environment"] == "development"
         assert execution.metadata_json["data_origin"] == SourceType.GITHUB_ACTIONS.value
-        evidence = db.execute(select(github_ingestion.EvidenceArtifact)).scalars().all()
+        evidence = db.execute(select(EvidenceArtifact)).scalars().all()
         assert result["evidence_stored"] == 2
         assert {item.original_filename for item in evidence} == {"preserve-real-failure.png", "run.log"}
         linked = next(item for item in evidence if item.original_filename.endswith(".png"))
