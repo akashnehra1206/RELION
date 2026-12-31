@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from relion_api.db.models import Execution, Project
+from relion_api.db.models import EvidenceArtifact, Execution, Project
 from relion_api.services.failure_clustering import cluster_failures
 from relion_api.services.failure_trends import build_failure_trends
 from relion_api.db.session import get_db
@@ -244,4 +244,45 @@ def get_execution(execution_id: int, db: Session = Depends(get_db)) -> dict:
     row = db.scalar(select(Execution).options(selectinload(Execution.project), selectinload(Execution.tests), selectinload(Execution.observations)).where(Execution.id == execution_id))
     if row is None:
         raise HTTPException(404, "Execution not found")
-    return {"id": row.id, "project": row.project.slug, "framework": row.framework, "status": row.status, "data_class": (row.metadata_json or {}).get("data_class", "legacy_unclassified"), "environment": (row.metadata_json or {}).get("environment", "unknown"), "data_origin": (row.metadata_json or {}).get("data_origin", "unknown"), "summary": {"total": row.total, "passed": row.passed, "failed": row.failed, "skipped": row.skipped, "unknown": row.unknown}, "tests": [{"name": t.name, "suite": t.suite, "status": t.status, "duration_ms": t.duration_ms, "error_message": t.error_message, "stack_trace": t.stack_trace} for t in row.tests], "observations": [{"source_type": o.source_type, "source_reference": o.source_reference, "original_filename": o.original_filename, "content_sha256": o.content_sha256} for o in row.observations]}
+    evidence = db.scalars(
+        select(EvidenceArtifact)
+        .where(EvidenceArtifact.execution_id == row.id)
+        .order_by(EvidenceArtifact.created_at, EvidenceArtifact.id)
+    ).all()
+    return {
+        "id": row.id,
+        "project": row.project.slug,
+        "framework": row.framework,
+        "status": row.status,
+        "data_class": (row.metadata_json or {}).get("data_class", "legacy_unclassified"),
+        "environment": (row.metadata_json or {}).get("environment", "unknown"),
+        "data_origin": (row.metadata_json or {}).get("data_origin", "unknown"),
+        "summary": {
+            "total": row.total, "passed": row.passed, "failed": row.failed,
+            "skipped": row.skipped, "unknown": row.unknown,
+        },
+        "tests": [
+            {
+                "id": t.id, "name": t.name, "suite": t.suite, "status": t.status,
+                "duration_ms": t.duration_ms, "error_message": t.error_message,
+                "stack_trace": t.stack_trace,
+            }
+            for t in row.tests
+        ],
+        "evidence": [
+            {
+                "id": item.id, "test_result_id": item.test_result_id,
+                "filename": item.original_filename, "media_type": item.media_type,
+                "size_bytes": item.size_bytes,
+                "download_url": f"/api/v1/evidence/{item.id}/content",
+            }
+            for item in evidence
+        ],
+        "observations": [
+            {
+                "source_type": o.source_type, "source_reference": o.source_reference,
+                "original_filename": o.original_filename, "content_sha256": o.content_sha256,
+            }
+            for o in row.observations
+        ],
+    }
