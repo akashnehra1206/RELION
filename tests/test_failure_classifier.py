@@ -59,3 +59,22 @@ def test_classifier_does_not_change_original_test_result():
     assert classification is not None
     assert result.status == TestStatus.FAILED
     assert result.error_message == original_message
+
+
+def test_selenium_economist_heading_mismatch_is_classified_as_assertion():
+    result = CanonicalTestResult(
+        name="validateEconomistJobsJourney",
+        suite="economist.EconomistRegressionTest",
+        status=TestStatus.FAILED,
+        error_message="Expected Logon but found Sign in or create an account",
+        stack_trace="org.junit.ComparisonFailure: expected Logon",
+    )
+
+    classification = classify_failure(result)
+
+    assert classification is not None
+    assert classification.primary_category == "assertion"
+    assert classification.rule_id == "ASSERT"
+    assert classification.confidence == 0.82
+    assert classification.evidence_field == "stack_trace"
+    assert result.status == TestStatus.FAILED
