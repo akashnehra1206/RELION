@@ -189,3 +189,20 @@ def test_manual_evidence_archive_rejects_too_many_entries(tmp_path, monkeypatch)
         files={"file": ("evidence.zip", payload, "application/zip")},
     )
     assert response.status_code == 413
+
+
+def test_manual_evidence_archive_validates_all_members_before_persisting(tmp_path, monkeypatch):
+    client, db, execution, _ = _client(tmp_path, monkeypatch)
+    payload = _archive([
+        ("first/screenshot.png", b"valid-image-data"),
+        ("second/trace.zip", b"corrupt-archive-data"),
+    ])
+    payload = payload.replace(b"corrupt-archive-data", b"corrupt-archive-fail")
+    response = client.post(
+        f"/api/v1/executions/{execution.id}/evidence/archive",
+        files={"file": ("evidence.zip", payload, "application/zip")},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Evidence archive contains a corrupt file."
+    assert db.query(EvidenceArtifact).count() == 0
+    assert not list((tmp_path / "evidence").rglob("*")) if (tmp_path / "evidence").exists() else True
