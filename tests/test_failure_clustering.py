@@ -36,3 +36,34 @@ def test_cluster_ignores_non_failed_tests():
     execution.tests = [TestResultRecord(name="healthy", status="passed")]
     result = cluster_failures([execution])
     assert result == {"total_clusters": 0, "total_failures": 0, "items": [], "limit": 50}
+
+
+def test_selenium_economist_failure_is_preserved_and_clustered():
+    project = Project(slug="economist", display_name="Economist")
+    execution = Execution(
+        id=52708888848,
+        project=project,
+        framework="selenium",
+        created_at=datetime(2026, 12, 30, tzinfo=UTC),
+    )
+    execution.tests = [
+        TestResultRecord(
+            name="validateEconomistJobsJourney",
+            suite="economist.EconomistRegressionTest",
+            status="failed",
+            error_message="Expected Logon but found Sign in or create an account",
+            stack_trace="org.junit.ComparisonFailure: expected Logon",
+        )
+    ]
+
+    result = cluster_failures([execution])
+
+    assert execution.tests[0].status == "failed"
+    assert result["total_clusters"] == 1
+    assert result["total_failures"] == 1
+    cluster = result["items"][0]
+    assert cluster["category"] == "assertion"
+    assert cluster["occurrences"] == 1
+    assert cluster["affected_executions"] == 1
+    assert cluster["frameworks"] == {"selenium": 1}
+    assert cluster["sample_test"] == "validateEconomistJobsJourney"
