@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from relion_api.db.base import Base
-from relion_api.db.models import Execution, Project, TestResultRecord
+from relion_api.db.models import EvidenceArtifact, Execution, Project, TestResultRecord
 from relion_api.db.session import get_db
 from relion_api.routes.executions import router as executions_router
 
@@ -87,6 +87,21 @@ def _client_with_persisted_executions() -> tuple[TestClient, Session]:
             status="passed",
         )
     )
+    db.flush()
+    selenium_test = db.query(TestResultRecord).filter_by(
+        execution_id=real_failure.id
+    ).one()
+    db.add(
+        EvidenceArtifact(
+            execution_id=real_failure.id,
+            test_result_id=selenium_test.id,
+            original_filename="failure-screenshot.png",
+            media_type="image/png",
+            storage_key=f"{real_failure.id}/failure-screenshot.png",
+            size_bytes=2048,
+            content_sha256="d" * 64,
+        )
+    )
     db.commit()
 
     app = FastAPI()
@@ -164,6 +179,19 @@ def test_quality_lab_and_failure_intelligence_read_persisted_data_through_api():
         assert detail_result["tests"][0]["stack_trace"] == (
             "org.junit.ComparisonFailure: expected Logon"
         )
+        assert detail_result["tests"][0]["id"] == selenium_test.id
+        assert detail_result["evidence"] == [
+            {
+                "id": detail_result["evidence"][0]["id"],
+                "test_result_id": selenium_test.id,
+                "filename": "failure-screenshot.png",
+                "media_type": "image/png",
+                "size_bytes": 2048,
+                "download_url": (
+                    f"/api/v1/evidence/{detail_result['evidence'][0]['id']}/content"
+                ),
+            }
+        ]
 
         inventory = client.get("/api/v1/quality-lab/data-inventory")
         assert inventory.status_code == 200
