@@ -477,7 +477,7 @@ with history_tab:
                     rate_points = (
                         alt.Chart(rate_frame)
                         .mark_circle(size=110, color="#45A9FF", stroke="#FFFFFF", strokeWidth=1.5)
-                        .encode(x="date:T", y="pass_rate:Q", tooltip=["date:T", alt.Tooltip("pass_rate:Q", format=".1f%")])
+                        .encode(x="date:T", y="pass_rate:Q", tooltip=["date:T", alt.Tooltip("pass_rate:Q", title="Pass rate", format=".1f") ])
                     )
                     rate_target = alt.Chart(pd.DataFrame({"target": [80]})).mark_rule(
                         color="#F5C451", strokeDash=[6, 4], opacity=0.8
