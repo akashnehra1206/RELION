@@ -337,9 +337,15 @@ with history_tab:
                     )
                     framework_chart = (
                         alt.Chart(framework_long)
-                        .mark_bar(cornerRadius=4, height=22)
+                        .mark_bar(cornerRadius=4, height=26)
                         .encode(
-                            y=alt.Y("framework:N", title=None, sort="-x", axis=alt.Axis(labelLimit=180)),
+                            y=alt.Y(
+                                "framework:N",
+                                title=None,
+                                sort="-x",
+                                axis=alt.Axis(labelLimit=220, labelPadding=12, tickSize=0),
+                                scale=alt.Scale(paddingInner=0.35, paddingOuter=0.2),
+                            ),
                             x=alt.X("sum(Tests):Q", title="Test cases", stack="zero", scale=alt.Scale(domainMin=0)),
                             color=alt.Color(
                                 "Outcome:N",
@@ -356,7 +362,7 @@ with history_tab:
                                 alt.Tooltip("sum(Tests):Q", title="Test cases"),
                             ],
                         )
-                        .properties(height=max(220, 42 * framework_frame["framework"].nunique()))
+                        .properties(height=max(300, 58 * framework_frame["framework"].nunique()))
                         .interactive()
                     )
                     st.altair_chart(framework_chart, use_container_width=True)
