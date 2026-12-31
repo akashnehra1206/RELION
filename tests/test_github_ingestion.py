@@ -81,6 +81,9 @@ def test_actions_artifact_ingestion_preserves_failure_and_provenance(monkeypatch
         assert observation.source_type == SourceType.GITHUB_ACTIONS.value
         assert observation.source_reference.endswith("/artifacts/456")
         assert execution.metadata_json["github"]["run_attempt"] == 2
+        assert execution.metadata_json["data_class"] == "real"
+        assert execution.metadata_json["environment"] == "development"
+        assert execution.metadata_json["data_origin"] == SourceType.GITHUB_ACTIONS.value
 
 
 def test_repository_report_ingestion_is_pinned_to_commit_and_deduplicates(monkeypatch):
@@ -116,6 +119,9 @@ def test_repository_report_ingestion_is_pinned_to_commit_and_deduplicates(monkey
         assert execution.commit_sha == sha
         assert observation.source_type == SourceType.GITHUB_REPOSITORY.value
         assert observation.source_reference.endswith(f"/blob/{sha}/mochawesome-report/mochawesome.json")
+        assert execution.metadata_json["data_class"] == "real"
+        assert execution.metadata_json["environment"] == "development"
+        assert execution.metadata_json["data_origin"] == SourceType.GITHUB_REPOSITORY.value
         duplicate = github_ingestion.ingest_repository_report(
             db,
             repository="akashnehra1206/Cypress-Automation",
