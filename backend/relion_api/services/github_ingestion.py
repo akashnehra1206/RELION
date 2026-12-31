@@ -10,8 +10,11 @@ from urllib.parse import quote
 
 import requests
 from fastapi import HTTPException
+from sqlalchemy import select
 
 from relion_api.contracts.report import ReportEnvelope, SourceType
+from relion_api.db.models import TestResultRecord
+from relion_api.services.evidence_storage import save_evidence
 from relion_api.services.normalizer import normalize_json_report, normalize_junit_xml
 from relion_api.services.persistence import persist_report
 
@@ -118,6 +121,83 @@ def _report_member(archive_bytes: bytes) -> tuple[str, bytes]:
         raise HTTPException(422, "GitHub artifact is not a valid ZIP archive.") from exc
 
 
+
+EVIDENCE_MEDIA_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".mp4": "video/mp4",
+    ".webm": "video/webm",
+    ".zip": "application/zip",
+    ".json": "application/json",
+    ".txt": "text/plain",
+    ".log": "text/plain",
+    ".trace": "text/plain",
+}
+MAX_EVIDENCE_FILES = 200
+
+
+def _normalised_name(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", value.lower())
+
+
+def _extract_execution_evidence(db, archive_bytes: bytes, execution_id: int) -> int:
+    """Persist supported evidence files from a GitHub artifact ZIP."""
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(archive_bytes))
+    except zipfile.BadZipFile as exc:
+        raise HTTPException(422, "GitHub artifact is not a valid ZIP archive.") from exc
+
+    tests = db.scalars(
+        select(TestResultRecord).where(TestResultRecord.execution_id == execution_id)
+    ).all()
+    evidence_items = []
+    expanded_size = 0
+    with archive:
+        for info in archive.infolist():
+            if info.is_dir():
+                continue
+            member = PurePosixPath(info.filename)
+            if member.is_absolute() or ".." in member.parts or "\\\\" in info.filename:
+                raise HTTPException(422, "Artifact contains an unsafe file path.")
+            expanded_size += info.file_size
+            if expanded_size > MAX_EXPANDED_BYTES:
+                raise HTTPException(413, "Expanded GitHub artifact exceeds the 100 MB limit.")
+            media_type = EVIDENCE_MEDIA_TYPES.get(member.suffix.lower())
+            if media_type is None or member.suffix.lower() in {".json", ".xml"}:
+                continue
+            if info.file_size > MAX_EVIDENCE_BYTES:
+                raise HTTPException(413, f"Evidence file '{member.name}' exceeds the 50 MB limit.")
+            evidence_items.append((info, media_type))
+            if len(evidence_items) > MAX_EVIDENCE_FILES:
+                raise HTTPException(413, "GitHub artifact contains more than 200 evidence files.")
+
+        stored = 0
+        for info, media_type in evidence_items:
+            raw = archive.read(info)
+            if not raw:
+                continue
+            path_text = _normalised_name(str(PurePosixPath(info.filename).with_suffix("")))
+            matching_test = next(
+                (
+                    test for test in tests
+                    if _normalised_name(test.name) and _normalised_name(test.name) in path_text
+                ),
+                None,
+            )
+            _, created = save_evidence(
+                db,
+                execution_id=execution_id,
+                test_result_id=matching_test.id if matching_test else None,
+                filename=PurePosixPath(info.filename).name,
+                media_type=media_type,
+                content=raw,
+            )
+            stored += int(created)
+    return stored
+
+
 def ingest_actions_artifact(
     db,
     repository: str,
@@ -178,6 +258,7 @@ def ingest_actions_artifact(
         "metadata": metadata,
     })
     execution, created = persist_report(db, report, raw)
+    evidence_count = _extract_execution_evidence(db, archive, execution.id)
     return {
         "status": "ingested" if created else "duplicate",
         "execution_id": execution.id,
@@ -185,6 +266,7 @@ def ingest_actions_artifact(
         "run_id": run_id,
         "artifact_name": artifact.get("name"),
         "report_filename": filename,
+        "evidence_stored": evidence_count,
         "framework": execution.framework,
         "summary": {"total": execution.total, "passed": execution.passed, "failed": execution.failed, "skipped": execution.skipped},
     }
