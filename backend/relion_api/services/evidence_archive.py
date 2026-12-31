@@ -26,6 +26,7 @@ EVIDENCE_MEDIA_TYPES = {
     ".trace": "text/plain",
 }
 MAX_EVIDENCE_FILES = 200
+MAX_ARCHIVE_MEMBERS = 1000
 
 
 def _normalised_name(value: str) -> str:
@@ -47,12 +48,23 @@ def extract_execution_evidence(db, archive_bytes: bytes, execution_id: int) -> i
     evidence_items = []
     expanded_size = 0
     with archive:
-        for info in archive.infolist():
+        members = archive.infolist()
+        if len(members) > MAX_ARCHIVE_MEMBERS:
+            raise HTTPException(413, "Evidence archive contains more than 1000 entries.")
+        for info in members:
             if info.is_dir():
                 continue
             member = PurePosixPath(info.filename)
-            if member.is_absolute() or ".." in member.parts or "\\" in info.filename:
+            if (
+                member.is_absolute()
+                or ".." in member.parts
+                or "\\" in info.filename
+                or (member.parts and ":" in member.parts[0])
+                or "\x00" in info.filename
+            ):
                 raise HTTPException(422, "Artifact contains an unsafe file path.")
+            if info.flag_bits & 0x1:
+                raise HTTPException(422, "Encrypted evidence archives are not supported.")
             expanded_size += info.file_size
             if expanded_size > MAX_EXPANDED_BYTES:
                 raise HTTPException(413, "Expanded GitHub artifact exceeds the 100 MB limit.")
@@ -67,7 +79,10 @@ def extract_execution_evidence(db, archive_bytes: bytes, execution_id: int) -> i
 
         stored = 0
         for info, media_type in evidence_items:
-            raw = archive.read(info)
+            try:
+                raw = archive.read(info)
+            except (RuntimeError, zipfile.BadZipFile, OSError) as exc:
+                raise HTTPException(422, "Evidence archive contains a corrupt file.") from exc
             if not raw:
                 continue
             path_text = _normalised_name(str(PurePosixPath(info.filename).with_suffix("")))
