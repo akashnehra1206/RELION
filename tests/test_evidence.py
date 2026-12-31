@@ -168,3 +168,24 @@ def test_evidence_upload_rejects_invalid_configured_limit(tmp_path, monkeypatch)
         files={"file": ("trace.txt", b"trace", "text/plain")},
     )
     assert response.status_code == 500
+
+
+
+def test_manual_evidence_archive_rejects_windows_drive_paths(tmp_path, monkeypatch):
+    client, _, execution, _ = _client(tmp_path, monkeypatch)
+    payload = _archive([("C:/outside.png", b"unsafe")])
+    response = client.post(
+        f"/api/v1/executions/{execution.id}/evidence/archive",
+        files={"file": ("evidence.zip", payload, "application/zip")},
+    )
+    assert response.status_code == 422
+
+
+def test_manual_evidence_archive_rejects_too_many_entries(tmp_path, monkeypatch):
+    client, _, execution, _ = _client(tmp_path, monkeypatch)
+    payload = _archive([(f"evidence/{index}.png", b"x") for index in range(1001)])
+    response = client.post(
+        f"/api/v1/executions/{execution.id}/evidence/archive",
+        files={"file": ("evidence.zip", payload, "application/zip")},
+    )
+    assert response.status_code == 413
