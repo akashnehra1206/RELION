@@ -111,11 +111,11 @@ def _client_with_persisted_executions() -> tuple[TestClient, Session]:
         yield db
 
     app.dependency_overrides[get_db] = override_get_db
-    return TestClient(app), db
+    return TestClient(app), db, selenium_test.id
 
 
 def test_quality_lab_and_failure_intelligence_read_persisted_data_through_api():
-    client, db = _client_with_persisted_executions()
+    client, db, selenium_test_id = _client_with_persisted_executions()
     try:
         overview = client.get(
             "/api/v1/quality-lab/overview",
@@ -179,11 +179,11 @@ def test_quality_lab_and_failure_intelligence_read_persisted_data_through_api():
         assert detail_result["tests"][0]["stack_trace"] == (
             "org.junit.ComparisonFailure: expected Logon"
         )
-        assert detail_result["tests"][0]["id"] == selenium_test.id
+        assert detail_result["tests"][0]["id"] == selenium_test_id
         assert detail_result["evidence"] == [
             {
                 "id": detail_result["evidence"][0]["id"],
-                "test_result_id": selenium_test.id,
+                "test_result_id": selenium_test_id,
                 "filename": "failure-screenshot.png",
                 "media_type": "image/png",
                 "size_bytes": 2048,
