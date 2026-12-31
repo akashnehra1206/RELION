@@ -213,6 +213,21 @@ with history_tab:
             lineage_metrics[2].metric("Benchmark executions", inventory.get("data_classes", {}).get("benchmark", 0))
             lineage_metrics[3].metric("Unclassified legacy", inventory.get("data_classes", {}).get("legacy_unclassified", 0))
             lineage_metrics[4].metric("Tracked executions", inventory.get("total_executions", 0))
+            real_count = int(inventory.get("data_classes", {}).get("real", 0) or 0)
+            non_real_count = sum(
+                int(inventory.get("data_classes", {}).get(key, 0) or 0)
+                for key in ("synthetic", "benchmark", "legacy_unclassified")
+            )
+            if real_count == 0 and non_real_count:
+                st.warning(
+                    "Demo data notice: this workspace currently contains no real executions. "
+                    "Quality metrics below reflect synthetic, benchmark or unclassified legacy data."
+                )
+            elif non_real_count:
+                st.info(
+                    f"Data mix: {real_count} real executions and {non_real_count} synthetic, "
+                    "benchmark or unclassified legacy executions. Use the Data class filter to isolate them."
+                )
             lineage_left, lineage_right = st.columns(2)
             with lineage_left:
                 st.markdown("**By environment**")
@@ -228,7 +243,7 @@ with history_tab:
         trend_col, status_col = st.columns([1.7, 1], gap="large")
         with trend_col:
             st.markdown("#### Execution quality trend")
-            if trend:
+            if trend and len(trend) >= 2:
                 trend_frame = pd.DataFrame(trend)
                 trend_frame["date"] = pd.to_datetime(trend_frame["date"])
                 trend_long = trend_frame.melt(
@@ -259,6 +274,22 @@ with history_tab:
                     .interactive()
                 )
                 st.altair_chart(trend_chart, use_container_width=True)
+            elif trend:
+                only_date = pd.to_datetime(trend[0]["date"]).strftime("%d %b %Y")
+                st.info(
+                    f"Only one reporting date is available ({only_date}). "
+                    "Daily totals are shown below; a trend line will appear when more dates are available."
+                )
+                st.dataframe(
+                    pd.DataFrame([{
+                        "Date": only_date,
+                        "Passed": trend[0].get("passed", 0),
+                        "Failed": trend[0].get("failed", 0),
+                        "Skipped": trend[0].get("skipped", 0),
+                    }]),
+                    use_container_width=True,
+                    hide_index=True,
+                )
             else:
                 st.info("No trend data is available for this selection.")
         with status_col:
@@ -306,10 +337,10 @@ with history_tab:
                     )
                     framework_chart = (
                         alt.Chart(framework_long)
-                        .mark_bar(cornerRadius=4)
+                        .mark_bar(cornerRadius=4, height=22)
                         .encode(
-                            x=alt.X("framework:N", title=None),
-                            y=alt.Y("sum(Tests):Q", title="Test cases", stack="zero", scale=alt.Scale(domainMin=0)),
+                            y=alt.Y("framework:N", title=None, sort="-x", axis=alt.Axis(labelLimit=180)),
+                            x=alt.X("sum(Tests):Q", title="Test cases", stack="zero", scale=alt.Scale(domainMin=0)),
                             color=alt.Color(
                                 "Outcome:N",
                                 scale=alt.Scale(
@@ -325,7 +356,7 @@ with history_tab:
                                 alt.Tooltip("sum(Tests):Q", title="Test cases"),
                             ],
                         )
-                        .properties(height=270)
+                        .properties(height=max(220, 42 * framework_frame["framework"].nunique()))
                         .interactive()
                     )
                     st.altair_chart(framework_chart, use_container_width=True)
@@ -361,8 +392,17 @@ with history_tab:
             cluster_kpis[2].metric("Clusters shown", len(cluster_data.get("items", [])))
             if cluster_data.get("items"):
                 cluster_frame = pd.DataFrame(cluster_data["items"])
+                if "occurrences" in cluster_frame.columns:
+                    cluster_frame["pattern"] = cluster_frame["occurrences"].apply(
+                        lambda value: "Recurring" if int(value or 0) > 1 else "Single occurrence"
+                    )
+                recurring_count = int((cluster_frame.get("occurrences", pd.Series(dtype=int)) > 1).sum())
+                isolated_count = max(0, len(cluster_frame) - recurring_count)
+                pattern_cols = st.columns(2)
+                pattern_cols[0].metric("Recurring clusters", recurring_count)
+                pattern_cols[1].metric("Single-occurrence clusters", isolated_count)
                 visible = [
-                    key for key in ["category", "occurrences", "affected_executions",
+                    key for key in ["pattern", "category", "occurrences", "affected_executions",
                                     "sample_test", "frameworks", "latest_execution_at"]
                     if key in cluster_frame.columns
                 ]
@@ -405,7 +445,7 @@ with history_tab:
             trend_kpis[3].metric("Flaky candidates", trend_data["flaky_candidates"]["count"])
 
             daily = trend_data["trend"]["daily"]
-            if daily:
+            if daily and len(daily) >= 2:
                 daily_frame = pd.DataFrame(daily)
                 daily_frame["date"] = pd.to_datetime(daily_frame["date"])
                 st.markdown("**Daily test outcomes**")
@@ -491,6 +531,23 @@ with history_tab:
                     )
                 else:
                     st.info("Pass rate is unavailable because this window contains no passed or failed test outcomes.")
+            elif daily:
+                only_date = pd.to_datetime(daily[0]["date"]).strftime("%d %b %Y")
+                st.info(
+                    f"Only one reporting date is available ({only_date}). "
+                    "Daily outcomes and pass rate are shown as metrics, not trend lines."
+                )
+                one_day = daily[0]
+                one_day_cols = st.columns(4)
+                for column, label in zip(
+                    one_day_cols, ["passed", "failed", "skipped", "unknown"]
+                ):
+                    column.metric(label.title(), one_day.get(label, 0))
+                daily_rate = one_day.get("pass_rate")
+                st.metric(
+                    f"Pass rate on {only_date}",
+                    f"{float(daily_rate):.1f}%" if daily_rate is not None else "N/A",
+                )
             else:
                 st.info("No trend data exists for the selected filters.")
 
@@ -533,8 +590,8 @@ with history_tab:
         if executions:
             display_columns = [
                 column for column in
-                ["id", "project", "framework", "status", "data_class", "environment", "data_origin", "total", "passed", "failed",
-                 "skipped", "branch", "created_at", "duration_ms"]
+                ["id", "project", "framework", "status", "data_class", "total",
+                 "passed", "failed", "created_at"]
                 if column in pd.DataFrame(executions).columns
             ]
             execution_frame = pd.DataFrame(executions)[display_columns]
