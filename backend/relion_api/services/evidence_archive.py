@@ -1,6 +1,7 @@
 import io
 import re
 import zipfile
+import zlib
 from pathlib import PurePosixPath
 
 from fastapi import HTTPException
@@ -77,30 +78,39 @@ def extract_execution_evidence(db, archive_bytes: bytes, execution_id: int) -> i
             if len(evidence_items) > MAX_EVIDENCE_FILES:
                 raise HTTPException(413, "GitHub artifact contains more than 200 evidence files.")
 
-        stored = 0
+        # Read and validate every selected member before persisting any file. A CRC
+        # failure late in the archive must not leave a partially ingested execution.
+        payloads = []
+        actual_expanded_size = 0
         for info, media_type in evidence_items:
             try:
                 raw = archive.read(info)
-            except (RuntimeError, zipfile.BadZipFile, OSError) as exc:
+            except (EOFError, RuntimeError, zipfile.BadZipFile, OSError, zlib.error) as exc:
                 raise HTTPException(422, "Evidence archive contains a corrupt file.") from exc
-            if not raw:
-                continue
-            path_text = _normalised_name(str(PurePosixPath(info.filename).with_suffix("")))
-            matching_test = next(
-                (
-                    test for test in tests
-                    if _normalised_name(test.name) and _normalised_name(test.name) in path_text
-                ),
-                None,
-            )
-            _, created = save_evidence(
-                db,
-                execution_id=execution_id,
-                test_result_id=matching_test.id if matching_test else None,
-                filename=PurePosixPath(info.filename).name,
-                media_type=media_type,
-                content=raw,
-            )
-            stored += int(created)
+            actual_expanded_size += len(raw)
+            if actual_expanded_size > MAX_EXPANDED_BYTES:
+                raise HTTPException(413, "Expanded GitHub artifact exceeds the 100 MB limit.")
+            if raw:
+                payloads.append((info, media_type, raw))
+
+    stored = 0
+    for info, media_type, raw in payloads:
+        path_text = _normalised_name(str(PurePosixPath(info.filename).with_suffix("")))
+        matching_test = next(
+            (
+                test for test in tests
+                if _normalised_name(test.name) and _normalised_name(test.name) in path_text
+            ),
+            None,
+        )
+        _, created = save_evidence(
+            db,
+            execution_id=execution_id,
+            test_result_id=matching_test.id if matching_test else None,
+            filename=PurePosixPath(info.filename).name,
+            media_type=media_type,
+            content=raw,
+        )
+        stored += int(created)
     return stored
 
