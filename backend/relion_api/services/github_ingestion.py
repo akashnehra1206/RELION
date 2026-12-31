@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from relion_api.contracts.report import ReportEnvelope, SourceType
 from relion_api.db.models import TestResultRecord
-from relion_api.services.evidence_storage import save_evidence
+from relion_api.services.evidence_storage import MAX_EVIDENCE_BYTES, save_evidence
 from relion_api.services.normalizer import normalize_json_report, normalize_junit_xml
 from relion_api.services.persistence import persist_report
 
