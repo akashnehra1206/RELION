@@ -7,7 +7,7 @@ import pytest
 from fastapi import HTTPException
 from relion_api.contracts.report import SourceType
 from relion_api.db.base import Base
-from relion_api.db.models import Execution, IngestionObservation
+from relion_api.db.models import EvidenceArtifact, Execution, IngestionObservation
 from relion_api.services import github_ingestion
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
@@ -35,6 +35,8 @@ def _zip_report() -> bytes:
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("playwright/relion-results.json", _report_bytes())
         archive.writestr("playwright/index.html", "<html>report</html>")
+        archive.writestr("playwright/test-results/preserve-real-failure.png", b"png-evidence")
+        archive.writestr("playwright/test-results/run.log", "browser console output")
     return buffer.getvalue()
 
 
@@ -84,6 +86,11 @@ def test_actions_artifact_ingestion_preserves_failure_and_provenance(monkeypatch
         assert execution.metadata_json["data_class"] == "real"
         assert execution.metadata_json["environment"] == "development"
         assert execution.metadata_json["data_origin"] == SourceType.GITHUB_ACTIONS.value
+        evidence = db.execute(select(github_ingestion.EvidenceArtifact)).scalars().all()
+        assert result["evidence_stored"] == 2
+        assert {item.original_filename for item in evidence} == {"preserve-real-failure.png", "run.log"}
+        linked = next(item for item in evidence if item.original_filename.endswith(".png"))
+        assert linked.test_result_id == execution.tests[0].id
 
 
 def test_repository_report_ingestion_is_pinned_to_commit_and_deduplicates(monkeypatch):
@@ -156,5 +163,16 @@ def test_report_archive_rejects_path_traversal():
         archive.writestr("../escape.json", "{}")
     with pytest.raises(HTTPException) as exc_info:
         github_ingestion._report_member(buffer.getvalue())
+
+    assert exc_info.value.status_code == 422
+
+
+
+def test_evidence_extraction_rejects_zip_path_traversal():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("../outside.png", b"unsafe")
+    with pytest.raises(HTTPException) as exc_info:
+        github_ingestion._extract_execution_evidence(_db(), buffer.getvalue(), 1)
 
     assert exc_info.value.status_code == 422
