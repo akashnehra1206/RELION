@@ -153,6 +153,11 @@ def ingest_actions_artifact(
     run_url = run.get("html_url") or f"https://github.com/{repository}/actions/runs/{run_id}"
     source_reference = f"{run_url}/artifacts/{artifact['id']}"
     metadata = dict(report.metadata)
+    metadata.update({
+        "data_class": "real",
+        "environment": os.getenv("RELION_ENV", "development"),
+        "data_origin": SourceType.GITHUB_ACTIONS.value,
+    })
     metadata["github"] = {
         "repository": repository,
         "run_id": run_id,
@@ -215,6 +220,11 @@ def ingest_repository_report(
     report = _normalise_report(raw, str(parts))
     source_reference = f"https://github.com/{repository}/blob/{commit_sha}/{encoded_path}"
     metadata = dict(report.metadata)
+    metadata.update({
+        "data_class": "real",
+        "environment": os.getenv("RELION_ENV", "development"),
+        "data_origin": SourceType.GITHUB_REPOSITORY.value,
+    })
     metadata["github"] = {
         "repository": repository,
         "commit_sha": commit_sha,
