@@ -95,3 +95,76 @@ def test_evidence_requires_existing_execution(tmp_path, monkeypatch):
         files={"file": ("trace.zip", b"zip", "application/zip")},
     )
     assert response.status_code == 404
+
+
+
+def _archive(files):
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, content in files:
+            archive.writestr(name, content)
+    return buffer.getvalue()
+
+
+def test_manual_evidence_archive_upload_extracts_and_links_files(tmp_path, monkeypatch):
+    client, db, execution, test = _client(tmp_path, monkeypatch)
+    payload = _archive([
+        ("playwright/test-results/failed-test/screenshot.png", b"png-data"),
+        ("playwright/test-results/failed-test/trace.zip", b"trace-data"),
+        ("playwright/test-results/failed-test/report.json", b'{"ignored": true}'),
+    ])
+    response = client.post(
+        f"/api/v1/executions/{execution.id}/evidence/archive",
+        files={"file": ("evidence.zip", payload, "application/zip")},
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["evidence_stored"] == 2
+    assert result["evidence_total"] == 2
+    assert {item["filename"] for item in result["items"]} == {"screenshot.png", "trace.zip"}
+    screenshot = next(item for item in result["items"] if item["filename"] == "screenshot.png")
+    assert screenshot["test_result_id"] == test.id
+    assert db.query(EvidenceArtifact).count() == 2
+
+
+def test_manual_evidence_archive_rejects_unsafe_paths(tmp_path, monkeypatch):
+    client, _, execution, _ = _client(tmp_path, monkeypatch)
+    payload = _archive([("../outside.png", b"unsafe")])
+    response = client.post(
+        f"/api/v1/executions/{execution.id}/evidence/archive",
+        files={"file": ("evidence.zip", payload, "application/zip")},
+    )
+    assert response.status_code == 422
+
+
+def test_manual_evidence_archive_rejects_invalid_zip_and_wrong_extension(tmp_path, monkeypatch):
+    client, _, execution, _ = _client(tmp_path, monkeypatch)
+    invalid = client.post(
+        f"/api/v1/executions/{execution.id}/evidence/archive",
+        files={"file": ("evidence.zip", b"not-a-zip", "application/zip")},
+    )
+    assert invalid.status_code == 422
+    wrong_extension = client.post(
+        f"/api/v1/executions/{execution.id}/evidence/archive",
+        files={"file": ("evidence.tar", b"archive", "application/octet-stream")},
+    )
+    assert wrong_extension.status_code == 415
+
+
+def test_evidence_listing_returns_404_for_missing_execution(tmp_path, monkeypatch):
+    client, _, _, _ = _client(tmp_path, monkeypatch)
+    response = client.get("/api/v1/executions/99999/evidence")
+    assert response.status_code == 404
+
+
+def test_evidence_upload_rejects_invalid_configured_limit(tmp_path, monkeypatch):
+    client, _, execution, _ = _client(tmp_path, monkeypatch)
+    monkeypatch.setenv("RELION_MAX_EVIDENCE_MB", "invalid")
+    response = client.post(
+        f"/api/v1/executions/{execution.id}/evidence",
+        files={"file": ("trace.txt", b"trace", "text/plain")},
+    )
+    assert response.status_code == 500
