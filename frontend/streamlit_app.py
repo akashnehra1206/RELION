@@ -392,21 +392,32 @@ with history_tab:
             )
             cluster_response.raise_for_status()
             cluster_data = cluster_response.json()
-            cluster_kpis = st.columns(3)
+            cluster_items = cluster_data.get("items", [])
+            cluster_frame = pd.DataFrame(cluster_items)
+            if not cluster_frame.empty and "occurrences" in cluster_frame.columns:
+                cluster_frame["occurrences"] = pd.to_numeric(
+                    cluster_frame["occurrences"], errors="coerce"
+                ).fillna(0).astype(int)
+                cluster_frame["pattern"] = cluster_frame["occurrences"].apply(
+                    lambda value: "Recurring" if value > 1 else "Single occurrence"
+                )
+                recurring_count = int((cluster_frame["occurrences"] > 1).sum())
+                isolated_count = int((cluster_frame["occurrences"] <= 1).sum())
+                cluster_frame = cluster_frame.sort_values(
+                    ["occurrences", "affected_executions"], ascending=[False, False]
+                )
+            else:
+                recurring_count = 0
+                isolated_count = 0
+
+            cluster_kpis = st.columns(5)
             cluster_kpis[0].metric("Failure clusters", cluster_data.get("total_clusters", 0))
-            cluster_kpis[1].metric("Failure occurrences", cluster_data.get("total_failures", 0))
-            cluster_kpis[2].metric("Clusters shown", len(cluster_data.get("items", [])))
-            if cluster_data.get("items"):
-                cluster_frame = pd.DataFrame(cluster_data["items"])
-                if "occurrences" in cluster_frame.columns:
-                    cluster_frame["pattern"] = cluster_frame["occurrences"].apply(
-                        lambda value: "Recurring" if int(value or 0) > 1 else "Single occurrence"
-                    )
-                recurring_count = int((cluster_frame.get("occurrences", pd.Series(dtype=int)) > 1).sum())
-                isolated_count = max(0, len(cluster_frame) - recurring_count)
-                pattern_cols = st.columns(2)
-                pattern_cols[0].metric("Recurring clusters", recurring_count)
-                pattern_cols[1].metric("Single-occurrence clusters", isolated_count)
+            cluster_kpis[1].metric("Recurring clusters", recurring_count)
+            cluster_kpis[2].metric("Single-occurrence clusters", isolated_count)
+            cluster_kpis[3].metric("Failure occurrences", cluster_data.get("total_failures", 0))
+            cluster_kpis[4].metric("Clusters shown", len(cluster_items))
+
+            if not cluster_frame.empty:
                 visible = [
                     key for key in ["pattern", "category", "occurrences", "affected_executions",
                                     "sample_test", "frameworks", "latest_execution_at"]
