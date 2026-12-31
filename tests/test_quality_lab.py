@@ -151,6 +151,7 @@ def test_get_execution_returns_test_failure_details_and_provenance():
         assert result["framework"] == "selenium"
         assert result["summary"]["failed"] == 1
         assert result["tests"] == [{
+            "id": 1,
             "name": "validateEconomistJobsJourney",
             "suite": "economist.EconomistRegressionTest",
             "status": "failed",
@@ -158,6 +159,7 @@ def test_get_execution_returns_test_failure_details_and_provenance():
             "error_message": "Expected Logon but found Sign in or create an account",
             "stack_trace": "org.junit.ComparisonFailure: expected Logon",
         }]
+        assert result["evidence"] == []
         assert result["observations"] == []
 
 
