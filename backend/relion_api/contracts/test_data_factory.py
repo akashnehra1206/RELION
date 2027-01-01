@@ -58,6 +58,10 @@ class TestDataFieldDefinition(BaseModel):
                 raise ValueError("minimum and maximum are only supported for numeric fields")
         if self.minimum is not None and self.maximum is not None and self.minimum > self.maximum:
             raise ValueError("minimum cannot be greater than maximum")
+        if self.type == TestDataFieldType.INTEGER:
+            for bound in (self.minimum, self.maximum):
+                if bound is not None and not float(bound).is_integer():
+                    raise ValueError("integer fields require whole-number minimum and maximum values")
         if self.type not in (TestDataFieldType.STRING, TestDataFieldType.EMAIL):
             if self.min_length is not None or self.max_length is not None:
                 raise ValueError("min_length and max_length are only supported for string and email fields")
