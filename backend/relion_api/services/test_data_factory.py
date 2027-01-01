@@ -66,7 +66,9 @@ def _generate_value(field: TestDataFieldDefinition, rng: random.Random) -> Any:
 
     field_type = field.type
     if field_type == TestDataFieldType.STRING:
-        return _random_text(rng, field.min_length or 8, field.max_length or 24)
+        min_length = field.min_length if field.min_length is not None else min(8, field.max_length or 24)
+        max_length = field.max_length if field.max_length is not None else max(24, min_length)
+        return _random_text(rng, min_length, max_length)
     if field_type == TestDataFieldType.EMAIL:
         return _email(rng, field.max_length)
     if field_type == TestDataFieldType.INTEGER:
