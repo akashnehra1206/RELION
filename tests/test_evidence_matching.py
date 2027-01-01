@@ -1,9 +1,9 @@
-from relion_api.db.models import TestResultRecord
+from relion_api.db.models import TestResultRecord as PersistedTestResult
 from relion_api.services.evidence_matching import match_evidence_to_test
 
 
 def test_evidence_matches_unique_exact_test_path_segment():
-    first = TestResultRecord(id=1, name="checkout payment", suite="CheckoutTests")
+    first = PersistedTestResult(id=1, name="checkout payment", suite="CheckoutTests")
     second = TestResultRecord(id=2, name="profile update", suite="ProfileTests")
     assert match_evidence_to_test(
         "playwright/test-results/checkout-payment/screenshot.png", [first, second]
