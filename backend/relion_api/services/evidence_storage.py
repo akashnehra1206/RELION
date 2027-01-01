@@ -24,7 +24,7 @@ def storage_root() -> Path:
 
 def save_evidence(
     db: Session, *, execution_id: int, filename: str, media_type: str,
-    content: bytes, test_result_id: int | None = None,
+    content: bytes, test_result_id: int | None = None, source_path: str | None = None,
 ) -> tuple[EvidenceArtifact, bool]:
     if media_type not in ALLOWED_MEDIA_TYPES:
         raise HTTPException(415, "Unsupported evidence media type.")
@@ -59,7 +59,8 @@ def save_evidence(
     destination.write_bytes(content)
     artifact = EvidenceArtifact(
         execution_id=execution_id, test_result_id=test_result_id,
-        original_filename=safe_name, media_type=media_type,
+        original_filename=safe_name, source_path=source_path,
+        media_type=media_type,
         storage_key=key, size_bytes=len(content), content_sha256=digest,
     )
     db.add(artifact)
