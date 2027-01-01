@@ -246,11 +246,10 @@ def ingest_repository_report(
         "commit": commit_sha,
         "metadata": metadata,
     })
-    execution, created = persist_report(db, report, raw)
-    evidence_stored = 0
     requested_paths = evidence_paths or []
     if len(requested_paths) > 200:
         raise HTTPException(413, "At most 200 repository evidence paths may be supplied.")
+    evidence_payloads = []
     for evidence_path in requested_paths:
         evidence_parts = PurePosixPath(evidence_path)
         if (
@@ -277,12 +276,16 @@ def ingest_repository_report(
             raise HTTPException(422, f"GitHub returned invalid evidence content for '{evidence_path}'.") from exc
         if len(evidence_raw) > MAX_EVIDENCE_BYTES:
             raise HTTPException(413, f"Repository evidence '{evidence_path}' exceeds the 50 MB limit.")
-        if not evidence_raw:
-            continue
+        if evidence_raw:
+            evidence_payloads.append((evidence_parts.name, media_type, evidence_raw))
+
+    execution, created = persist_report(db, report, raw)
+    evidence_stored = 0
+    for evidence_filename, media_type, evidence_raw in evidence_payloads:
         _, evidence_created = save_evidence(
             db,
             execution_id=execution.id,
-            filename=evidence_parts.name,
+            filename=evidence_filename,
             media_type=media_type,
             content=evidence_raw,
         )
