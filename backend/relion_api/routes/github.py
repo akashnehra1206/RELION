@@ -47,6 +47,7 @@ class RepositoryRegistrationRequest(BaseModel):
     branch: str = Field(default="main", min_length=1, max_length=255)
     report_path: str | None = Field(default=None, max_length=500)
     artifact_name: str | None = Field(default=None, max_length=200)
+    evidence_patterns: list[str] = Field(default_factory=list, max_length=50)
 
 
 class IntegrationStatusRequest(BaseModel):
@@ -76,10 +77,11 @@ def add_discovery_repository(request: RepositoryRegistrationRequest, db: Session
     _authorize_github_ingestion(ingestion_key)
     item = register_repository(db, repository=request.repository, project=request.project,
         framework=request.framework, source_type=request.source_type, branch=request.branch,
-        report_path=request.report_path, artifact_name=request.artifact_name)
+        report_path=request.report_path, artifact_name=request.artifact_name,
+        evidence_patterns=request.evidence_patterns)
     return {"id": item.id, "repository": item.repository, "project": item.project_slug,
         "framework": item.framework, "source_type": item.source_type, "branch": item.branch,
-        "enabled": item.enabled}
+        "enabled": item.enabled, "evidence_patterns": item.evidence_patterns or []}
 
 
 @router.get("/discovery/repositories")
@@ -90,7 +92,8 @@ def list_discovery_repositories(db: Session = Depends(get_db),
     return {"items": [{"id": x.id, "repository": x.repository, "project": x.project_slug,
         "framework": x.framework, "source_type": x.source_type, "branch": x.branch,
         "enabled": x.enabled, "last_run_id": x.last_run_id, "last_commit_sha": x.last_commit_sha,
-        "last_checked_at": x.last_checked_at.isoformat() if x.last_checked_at else None} for x in items]}
+        "last_checked_at": x.last_checked_at.isoformat() if x.last_checked_at else None,
+        "evidence_patterns": x.evidence_patterns or []} for x in items]}
 
 
 @router.patch("/discovery/repositories/{integration_id}")
