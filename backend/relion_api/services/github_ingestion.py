@@ -3,15 +3,17 @@ import io
 import json
 import os
 import re
-import zipfile
-from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import quote
+from pathlib import PurePosixPath
 
 import requests
+import zipfile
 from fastapi import HTTPException
 
 from relion_api.contracts.report import ReportEnvelope, SourceType
+from relion_api.services.evidence_archive import EVIDENCE_MEDIA_TYPES, extract_execution_evidence
+from relion_api.services.evidence_storage import MAX_EVIDENCE_BYTES, save_evidence
 from relion_api.services.normalizer import normalize_json_report, normalize_junit_xml
 from relion_api.services.persistence import persist_report
 
@@ -118,6 +120,8 @@ def _report_member(archive_bytes: bytes) -> tuple[str, bytes]:
         raise HTTPException(422, "GitHub artifact is not a valid ZIP archive.") from exc
 
 
+
+
 def ingest_actions_artifact(
     db,
     repository: str,
@@ -178,6 +182,7 @@ def ingest_actions_artifact(
         "metadata": metadata,
     })
     execution, created = persist_report(db, report, raw)
+    evidence_count = extract_execution_evidence(db, archive, execution.id)
     return {
         "status": "ingested" if created else "duplicate",
         "execution_id": execution.id,
@@ -185,6 +190,7 @@ def ingest_actions_artifact(
         "run_id": run_id,
         "artifact_name": artifact.get("name"),
         "report_filename": filename,
+        "evidence_stored": evidence_count,
         "framework": execution.framework,
         "summary": {"total": execution.total, "passed": execution.passed, "failed": execution.failed, "skipped": execution.skipped},
     }
@@ -197,6 +203,7 @@ def ingest_repository_report(
     path: str,
     project: str | None = None,
     framework: str | None = None,
+    evidence_paths: list[str] | None = None,
 ) -> dict:
     owner, name = _validate_repository(repository)
     if not re.fullmatch(r"[0-9a-fA-F]{40}", commit_sha):
@@ -239,7 +246,65 @@ def ingest_repository_report(
         "commit": commit_sha,
         "metadata": metadata,
     })
+    requested_paths = evidence_paths or []
+    if len(requested_paths) > 200:
+        raise HTTPException(413, "At most 200 repository evidence paths may be supplied.")
+    evidence_payloads = []
+    for evidence_path in requested_paths:
+        evidence_parts = PurePosixPath(evidence_path)
+        if (
+            evidence_parts.is_absolute()
+            or not evidence_parts.parts
+            or ".." in evidence_parts.parts
+            or "\\" in evidence_path
+            or (evidence_parts.parts and ":" in evidence_parts.parts[0])
+        ):
+            raise HTTPException(422, "Evidence path must be a safe repository-relative path.")
+        media_type = EVIDENCE_MEDIA_TYPES.get(evidence_parts.suffix.lower())
+        if media_type is None:
+            raise HTTPException(415, f"Unsupported repository evidence format: '{evidence_parts.suffix}'.")
+        evidence_url = (
+            f"{API_ROOT}/repos/{owner}/{name}/contents/"
+            f"{quote(str(evidence_parts), safe='/')}?ref={commit_sha}"
+        )
+        evidence_content = _request(evidence_url)
+        if evidence_content.get("type") != "file":
+            raise HTTPException(422, f"GitHub did not return a file for '{evidence_path}'.")
+        if evidence_content.get("encoding") == "base64":
+            try:
+                evidence_raw = base64.b64decode(evidence_content.get("content", ""), validate=True)
+            except (ValueError, TypeError) as exc:
+                raise HTTPException(422, f"GitHub returned invalid evidence content for '{evidence_path}'.") from exc
+        elif evidence_content.get("encoding") == "none" and evidence_content.get("download_url"):
+            evidence_raw = _request(evidence_content["download_url"], expect_json=False)
+        else:
+            raise HTTPException(422, f"GitHub did not provide downloadable evidence content for '{evidence_path}'.")
+        if len(evidence_raw) > MAX_EVIDENCE_BYTES:
+            raise HTTPException(413, f"Repository evidence '{evidence_path}' exceeds the 50 MB limit.")
+        if evidence_raw:
+            evidence_payloads.append((str(evidence_parts), evidence_parts.name, media_type, evidence_raw))
+
     execution, created = persist_report(db, report, raw)
+    evidence_stored = 0
+    for evidence_path, evidence_filename, media_type, evidence_raw in evidence_payloads:
+        normalised_path = re.sub(r"[^a-z0-9]+", "", str(PurePosixPath(evidence_path).with_suffix("")).lower())
+        matching_test = next(
+            (
+                test for test in execution.tests
+                if re.sub(r"[^a-z0-9]+", "", test.name.lower())
+                and re.sub(r"[^a-z0-9]+", "", test.name.lower()) in normalised_path
+            ),
+            None,
+        )
+        _, evidence_created = save_evidence(
+            db,
+            execution_id=execution.id,
+            test_result_id=matching_test.id if matching_test else None,
+            filename=evidence_filename,
+            media_type=media_type,
+            content=evidence_raw,
+        )
+        evidence_stored += int(evidence_created)
     return {
         "status": "ingested" if created else "duplicate",
         "execution_id": execution.id,
@@ -247,6 +312,7 @@ def ingest_repository_report(
         "commit_sha": commit_sha,
         "blob_sha": content.get("sha"),
         "report_filename": str(parts),
+        "evidence_stored": evidence_stored,
         "framework": execution.framework,
         "summary": {"total": execution.total, "passed": execution.passed, "failed": execution.failed, "skipped": execution.skipped},
     }

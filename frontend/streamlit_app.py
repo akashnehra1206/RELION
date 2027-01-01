@@ -683,6 +683,46 @@ with history_tab:
                 else:
                     st.caption("No test-level detail was returned for this execution.")
 
+                evidence_items = detail.get("evidence", [])
+                st.markdown("#### Execution evidence")
+                if evidence_items:
+                    test_names = {
+                        test.get("id"): test.get("name", "Unassigned test")
+                        for test in test_rows
+                    }
+                    for item in evidence_items:
+                        test_name = test_names.get(item.get("test_result_id"), "Execution-level evidence")
+                        st.markdown(
+                            f"**{item.get('filename', 'Evidence')}** · {test_name} · "
+                            f"{item.get('size_bytes', 0):,} bytes"
+                        )
+                        download_url = f"{api_url}{item.get('download_url', '')}"
+                        try:
+                            evidence_response = requests.get(download_url, timeout=30)
+                            evidence_response.raise_for_status()
+                            media_type = item.get("media_type", "")
+                            if media_type.startswith("image/"):
+                                st.image(evidence_response.content, caption=item.get("filename"))
+                            elif media_type.startswith("video/"):
+                                st.video(evidence_response.content)
+                            elif media_type in {"text/plain", "application/json"}:
+                                st.code(
+                                    evidence_response.text,
+                                    language="json" if media_type == "application/json" else "text",
+                                )
+                            else:
+                                st.download_button(
+                                    "Download evidence",
+                                    data=evidence_response.content,
+                                    file_name=item.get("filename", "evidence"),
+                                    mime=media_type or "application/octet-stream",
+                                    key=f"relion_evidence_{item.get('id')}",
+                                )
+                        except requests.RequestException as exc:
+                            api_error("Could not load execution evidence", exc)
+                else:
+                    st.caption("No evidence files are attached to this execution.")
+
                 observations = detail.get("observations", [])
                 if observations:
                     with st.expander(f"Ingestion provenance ({len(observations)})"):
