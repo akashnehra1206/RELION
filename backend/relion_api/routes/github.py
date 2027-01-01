@@ -36,6 +36,7 @@ class RepositoryReportRequest(BaseModel):
     path: str = Field(min_length=1, max_length=300)
     project: str | None = None
     framework: str | None = None
+    evidence_paths: list[str] = Field(default_factory=list, max_length=200)
 
 
 class RepositoryRegistrationRequest(BaseModel):
@@ -65,7 +66,8 @@ def ingest_github_repository_report(request: RepositoryReportRequest, db: Sessio
     ingestion_key: str | None = Header(default=None, alias="X-RELION-GITHUB-INGESTION-KEY")) -> dict:
     _authorize_github_ingestion(ingestion_key)
     return ingest_repository_report(db, repository=request.repository, commit_sha=request.commit_sha,
-        path=request.path, project=request.project, framework=request.framework)
+        path=request.path, project=request.project, framework=request.framework,
+        evidence_paths=request.evidence_paths)
 
 
 @router.post("/discovery/repositories", status_code=201)
