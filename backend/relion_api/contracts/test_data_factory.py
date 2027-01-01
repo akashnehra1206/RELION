@@ -123,6 +123,7 @@ class TestDataSetResponse(BaseModel):
     record_count: int
     seed: int | None
     tags: list[str]
+    metadata: dict[str, object]
     created_at: str
     updated_at: str
 
