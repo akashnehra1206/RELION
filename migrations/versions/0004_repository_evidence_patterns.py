@@ -2,7 +2,8 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0004_repository_evidence_patterns"
+# Keep revision identifiers within Alembic's default VARCHAR(32) version column.
+revision = "0004_evidence_patterns"
 down_revision = "0003_execution_evidence"
 branch_labels = None
 depends_on = None
