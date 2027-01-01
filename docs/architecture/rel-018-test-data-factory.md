@@ -1,32 +1,35 @@
-# REL-018.1: Test Data Factory contracts and persistence
+# REL-018: Test Data Factory
 
-## Scope
+## REL-018.1: Contracts and persistence
 
-This foundation slice defines the dataset API contract and MySQL persistence model. It does not generate records or expose CRUD endpoints yet; those are follow-on REL-018 slices.
+The foundation slice defines dataset contracts and MySQL persistence. A dataset belongs to a RELION project and stores an ordered field schema, target framework, target count, optional seed, tags, lifecycle status, and metadata. Generated records are stored separately with stable zero-based indexes.
 
-## Dataset definition
+## REL-018.2: Synthetic dataset generation
 
-A dataset belongs to a RELION project and has a unique name within that project. Its definition stores:
+The generation service creates in-memory records from the dataset field definitions. Supported types are string, integer, number, boolean, date, datetime, email, UUID, and enum.
 
-- Target framework: Playwright TypeScript, Selenium Java, or Cypress JavaScript.
-- An ordered field schema with supported scalar types, required flags, descriptions, and optional enum values.
-- Target record count (1 to 10,000), optional deterministic seed, tags, and metadata.
-- Lifecycle status: draft, ready, or archived.
+### Constraints
 
-Field identifiers use portable identifier syntax so later exporters can map them safely into JSON, JavaScript, and Java test data structures. Field names must be unique within a dataset. Enum fields require values; non-enum fields cannot declare enum options.
+- Numeric fields support inclusive `minimum` and `maximum` bounds.
+- String and email fields support `min_length` and `max_length`.
+- Enum fields choose only from the declared options.
+- Required fields are always populated. Optional fields may be null.
+- Unsupported constraint/type combinations and inverted ranges are rejected by the contract.
 
-## Persistence
+### Reproducibility
 
-- `test_data_sets` stores dataset definitions and project ownership.
-- `test_data_records` stores generated records separately as JSON rows, with a stable zero-based record index unique within each dataset.
-- Deleting a project cascades to its datasets; deleting a dataset cascades to its records.
-- Dataset names are unique per project. Record indexes are unique per dataset.
-- The model tracks both requested target count and actual generated record count.
+A supplied seed produces the same records for the same ordered schema and record count. When no seed is supplied, RELION creates a cryptographically random seed and returns it with the result so the generation can be replayed.
 
-## Data handling
+### Provenance and isolation
 
-The schema stores definitions and records, not credentials. Generated values and any future provider integrations must remain synthetic by default. Real customer execution data must not be mixed with benchmark or synthetic datasets; source classification and lineage will be added in the generation/ingestion slices.
+Every generation result carries:
+- `data_class: synthetic`
+- `data_origin: relion_test_data_factory`
+- `generator_version`
+- The effective seed and record count
+
+The service is deterministic and self-contained. It does not read customer execution records, benchmark corpus fixtures, or external data sources. It does not write to the database or modify execution history; persistence and API orchestration are separate follow-on work.
 
 ## Verification
 
-Contract tests cover field validation, duplicate names, enum options, tag normalization, and record-count bounds. Model tests cover project scope and database integrity constraints. The migration is additive and has a matching downgrade.
+Tests cover same-seed reproducibility, different-seed variation, replay from an automatically generated seed, all supported field types, field constraints, optional values, invalid schemas, and provenance classification.
