@@ -103,6 +103,7 @@ def test_generate_script_rejects_invalid_provider_payload(monkeypatch):
 def test_generation_endpoint_returns_reviewable_draft(monkeypatch):
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
+    monkeypatch.setenv("RELION_GITHUB_INGESTION_KEY", "test-ingestion-key")
     monkeypatch.setattr(
         "relion_api.routes.automation_studio.generate_script",
         lambda request: automation_studio.ScriptGenerationResponse(
@@ -114,6 +115,7 @@ def test_generation_endpoint_returns_reviewable_draft(monkeypatch):
     )
     response = TestClient(app).post(
         "/api/v1/automation-studio/generate",
+        headers={"X-RELION-GITHUB-INGESTION-KEY": "test-ingestion-key"},
         json={
             "framework": "cypress_javascript",
             "scenario": "A customer can search for an available product.",
@@ -122,3 +124,18 @@ def test_generation_endpoint_returns_reviewable_draft(monkeypatch):
     assert response.status_code == 200
     assert response.json()["generated_code"] == "// generated draft"
     assert response.json()["framework"] == "cypress_javascript"
+
+
+
+def test_generation_endpoint_rejects_missing_ingestion_key(monkeypatch):
+    app = FastAPI()
+    app.include_router(router, prefix="/api/v1")
+    monkeypatch.setenv("RELION_GITHUB_INGESTION_KEY", "expected-key")
+    response = TestClient(app).post(
+        "/api/v1/automation-studio/generate",
+        json={
+            "framework": "playwright_typescript",
+            "scenario": "A user can complete the checkout journey.",
+        },
+    )
+    assert response.status_code == 401
