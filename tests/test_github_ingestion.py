@@ -103,7 +103,7 @@ def test_repository_report_ingestion_is_pinned_to_commit_and_deduplicates(monkey
 
     def fake_request(url, expect_json=True):
         assert f"?ref={sha}" in url
-        if "cypress/screenshots/failure.png" in url:
+        if "cypress/screenshots/preserve-real-failure.png" in url:
             return {
                 "type": "file",
                 "encoding": "base64",
@@ -126,7 +126,7 @@ def test_repository_report_ingestion_is_pinned_to_commit_and_deduplicates(monkey
             path="mochawesome-report/mochawesome.json",
             project="cypress-sample",
             framework="cypress",
-            evidence_paths=["cypress/screenshots/failure.png"],
+            evidence_paths=["cypress/screenshots/preserve-real-failure.png"],
         )
         execution = db.scalar(select(Execution))
         observation = db.scalar(select(IngestionObservation))
@@ -144,6 +144,7 @@ def test_repository_report_ingestion_is_pinned_to_commit_and_deduplicates(monkey
         assert len(evidence) == 1
         assert evidence[0].original_filename == "failure.png"
         assert evidence[0].media_type == "image/png"
+        assert evidence[0].test_result_id == execution.tests[0].id
         duplicate = github_ingestion.ingest_repository_report(
             db,
             repository="akashnehra1206/Cypress-Automation",
