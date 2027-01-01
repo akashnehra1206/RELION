@@ -29,6 +29,7 @@ def _item(item: EvidenceArtifact) -> dict:
     return {
         "id": item.id, "execution_id": item.execution_id,
         "test_result_id": item.test_result_id, "filename": item.original_filename,
+        "source_path": item.source_path,
         "media_type": item.media_type, "size_bytes": item.size_bytes,
         "content_sha256": item.content_sha256, "created_at": item.created_at.isoformat(),
         "download_url": f"/api/v1/evidence/{item.id}/content",

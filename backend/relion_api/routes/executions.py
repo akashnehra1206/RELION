@@ -5,10 +5,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
+from relion_api.contracts.report import TestResult, TestStatus
 from relion_api.db.models import EvidenceArtifact, Execution, Project
+from relion_api.db.session import get_db
+from relion_api.services.evidence_matching import match_evidence_to_test
+from relion_api.services.failure_classifier import classify_failure
 from relion_api.services.failure_clustering import cluster_failures
 from relion_api.services.failure_trends import build_failure_trends
-from relion_api.db.session import get_db
 
 router = APIRouter(tags=["executions"])
 
@@ -239,6 +242,96 @@ def quality_lab_data_inventory(db: Session = Depends(get_db)) -> dict:
     }
 
 
+@router.get("/executions/{execution_id}/failure-context")
+def execution_failure_context(execution_id: int, db: Session = Depends(get_db)) -> dict:
+    """Return explainable failure classifications and conservatively matched evidence."""
+    execution = db.scalar(
+        select(Execution)
+        .options(selectinload(Execution.tests), selectinload(Execution.project))
+        .where(Execution.id == execution_id)
+    )
+    if execution is None:
+        raise HTTPException(404, "Execution not found")
+    evidence = db.scalars(
+        select(EvidenceArtifact)
+        .where(EvidenceArtifact.execution_id == execution_id)
+        .order_by(EvidenceArtifact.created_at, EvidenceArtifact.id)
+    ).all()
+
+    evidence_by_test: dict[int, list[EvidenceArtifact]] = {}
+    unmatched = []
+    for item in evidence:
+        test_id = item.test_result_id
+        if test_id is None:
+            test_id = match_evidence_to_test(item.source_path, execution.tests)
+        if test_id is None:
+            unmatched.append(item)
+        else:
+            evidence_by_test.setdefault(test_id, []).append(item)
+
+    failures = []
+    for test in execution.tests:
+        if test.status != TestStatus.FAILED.value:
+            continue
+        classification = classify_failure(
+            TestResult(
+                name=test.name,
+                suite=test.suite,
+                status=TestStatus.FAILED,
+                error_message=test.error_message,
+                stack_trace=test.stack_trace,
+            )
+        )
+        failures.append({
+            "test_result_id": test.id,
+            "name": test.name,
+            "suite": test.suite,
+            "status": test.status,
+            "duration_ms": test.duration_ms,
+            "error_message": test.error_message,
+            "stack_trace": test.stack_trace,
+            "classification": classification.to_dict() if classification else None,
+            "evidence": [
+                {
+                    "id": item.id,
+                    "filename": item.original_filename,
+                    "source_path": item.source_path,
+                    "media_type": item.media_type,
+                    "size_bytes": item.size_bytes,
+                    "download_url": f"/api/v1/evidence/{item.id}/content",
+                    "association": "explicit" if item.test_result_id == test.id else "inferred",
+                }
+                for item in evidence_by_test.get(test.id, [])
+            ],
+        })
+    return {
+        "execution_id": execution.id,
+        "project": execution.project.slug,
+        "framework": execution.framework,
+        "branch": execution.branch,
+        "commit_sha": execution.commit_sha,
+        "run_url": execution.run_url,
+        "failed_tests": failures,
+        "unmatched_evidence": [
+            {
+                "id": item.id,
+                "filename": item.original_filename,
+                "source_path": item.source_path,
+                "media_type": item.media_type,
+                "size_bytes": item.size_bytes,
+                "download_url": f"/api/v1/evidence/{item.id}/content",
+                "association": "unmatched",
+            }
+            for item in unmatched
+        ],
+        "summary": {
+            "failed_tests": len(failures),
+            "matched_evidence": sum(len(items) for items in evidence_by_test.values()),
+            "unmatched_evidence": len(unmatched),
+        },
+    }
+
+
 @router.get("/executions/{execution_id}")
 def get_execution(execution_id: int, db: Session = Depends(get_db)) -> dict:
     row = db.scalar(select(Execution).options(selectinload(Execution.project), selectinload(Execution.tests), selectinload(Execution.observations)).where(Execution.id == execution_id))
@@ -272,7 +365,7 @@ def get_execution(execution_id: int, db: Session = Depends(get_db)) -> dict:
         "evidence": [
             {
                 "id": item.id, "test_result_id": item.test_result_id,
-                "filename": item.original_filename, "media_type": item.media_type,
+                "filename": item.original_filename, "source_path": item.source_path, "media_type": item.media_type,
                 "size_bytes": item.size_bytes,
                 "download_url": f"/api/v1/evidence/{item.id}/content",
             }

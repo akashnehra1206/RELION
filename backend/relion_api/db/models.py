@@ -103,6 +103,7 @@ class EvidenceArtifact(Base):
         ForeignKey("test_results.id", ondelete="SET NULL"), nullable=True, index=True
     )
     original_filename: Mapped[str] = mapped_column(String(500))
+    source_path: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     media_type: Mapped[str] = mapped_column(String(120))
     storage_key: Mapped[str] = mapped_column(String(500), unique=True)
     size_bytes: Mapped[int] = mapped_column(Integer)

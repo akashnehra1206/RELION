@@ -13,6 +13,7 @@ from fastapi import HTTPException
 
 from relion_api.contracts.report import ReportEnvelope, SourceType
 from relion_api.services.evidence_archive import EVIDENCE_MEDIA_TYPES, extract_execution_evidence
+from relion_api.services.evidence_matching import match_evidence_to_test
 from relion_api.services.evidence_storage import MAX_EVIDENCE_BYTES, save_evidence
 from relion_api.services.normalizer import normalize_json_report, normalize_junit_xml
 from relion_api.services.persistence import persist_report
@@ -287,22 +288,15 @@ def ingest_repository_report(
     execution, created = persist_report(db, report, raw)
     evidence_stored = 0
     for evidence_path, evidence_filename, media_type, evidence_raw in evidence_payloads:
-        normalised_path = re.sub(r"[^a-z0-9]+", "", str(PurePosixPath(evidence_path).with_suffix("")).lower())
-        matching_test = next(
-            (
-                test for test in execution.tests
-                if re.sub(r"[^a-z0-9]+", "", test.name.lower())
-                and re.sub(r"[^a-z0-9]+", "", test.name.lower()) in normalised_path
-            ),
-            None,
-        )
+        matching_test_id = match_evidence_to_test(evidence_path, execution.tests)
         _, evidence_created = save_evidence(
             db,
             execution_id=execution.id,
-            test_result_id=matching_test.id if matching_test else None,
+            test_result_id=matching_test_id,
             filename=evidence_filename,
             media_type=media_type,
             content=evidence_raw,
+            source_path=evidence_path,
         )
         evidence_stored += int(evidence_created)
     return {

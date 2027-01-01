@@ -645,6 +645,60 @@ with history_tab:
                     f"Environment: {detail.get('environment', 'unknown')} · "
                     f"Origin: {detail.get('data_origin', 'unknown')}"
                 )
+                try:
+                    context_response = requests.get(
+                        f"{api_url}/api/v1/executions/{detail['id']}/failure-context",
+                        timeout=30,
+                    )
+                    context_response.raise_for_status()
+                    failure_context = context_response.json()
+                except requests.RequestException as exc:
+                    failure_context = {}
+                    api_error("Could not load failure investigation context", exc)
+
+                if failure_context.get("failed_tests"):
+                    st.markdown("#### Failure investigation")
+                    st.caption(
+                        "Deterministic classifications are diagnostic suggestions, not confirmed root causes. "
+                        "Evidence is linked only when its association is explicit or uniquely matched."
+                    )
+                    for failure in failure_context["failed_tests"]:
+                        classification = failure.get("classification") or {}
+                        category = classification.get("primary_category", "unknown").replace("_", " ").title()
+                        evidence = failure.get("evidence", [])
+                        with st.expander(
+                            f"{failure.get('name', 'Unnamed test')} · {category} · "
+                            f"{len(evidence)} evidence item(s)"
+                        ):
+                            summary_cols = st.columns(3)
+                            summary_cols[0].metric("Suggested category", category)
+                            summary_cols[1].metric(
+                                "Confidence", f"{classification.get('confidence', 0):.0%}"
+                            )
+                            summary_cols[2].metric("Evidence items", len(evidence))
+                            st.write(classification.get("explanation", "No classification explanation available."))
+                            if classification.get("evidence_text"):
+                                st.caption(
+                                    f"Matched {classification.get('evidence_field', 'failure evidence')}: "
+                                    f"{classification['evidence_text']}"
+                                )
+                            if evidence:
+                                st.markdown("**Associated evidence**")
+                                for item in evidence:
+                                    association = item.get("association", "unmatched")
+                                    st.write(
+                                        f"- {item.get('filename', 'Evidence')} · {association} · "
+                                        f"{item.get('source_path') or 'No source path recorded'}"
+                                    )
+                            else:
+                                st.caption("No evidence could be safely associated with this test.")
+                    unmatched = failure_context.get("unmatched_evidence", [])
+                    if unmatched:
+                        st.info(
+                            f"{len(unmatched)} evidence item(s) remain at execution level because "
+                            "RELION could not identify one unambiguous test."
+                        )
+
                 detail_summary = detail.get("summary", {})
                 detail_kpis = st.columns(5)
                 for column, label in zip(
