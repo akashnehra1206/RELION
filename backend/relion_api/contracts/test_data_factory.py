@@ -29,6 +29,10 @@ class TestDataFieldDefinition(BaseModel):
     required: bool = True
     description: str | None = Field(default=None, max_length=500)
     options: list[str] = Field(default_factory=list, max_length=100)
+    minimum: int | float | None = None
+    maximum: int | float | None = None
+    min_length: int | None = Field(default=None, ge=1, le=255)
+    max_length: int | None = Field(default=None, ge=1, le=255)
 
     @field_validator("description")
     @classmethod
@@ -44,11 +48,27 @@ class TestDataFieldDefinition(BaseModel):
         return cleaned
 
     @model_validator(mode="after")
-    def validate_options(self):
+    def validate_constraints(self):
         if self.type == TestDataFieldType.ENUM and not self.options:
             raise ValueError("enum fields require at least one option")
         if self.type != TestDataFieldType.ENUM and self.options:
             raise ValueError("options are only supported for enum fields")
+        if self.type not in (TestDataFieldType.INTEGER, TestDataFieldType.NUMBER):
+            if self.minimum is not None or self.maximum is not None:
+                raise ValueError("minimum and maximum are only supported for numeric fields")
+        if self.minimum is not None and self.maximum is not None and self.minimum > self.maximum:
+            raise ValueError("minimum cannot be greater than maximum")
+        if self.type == TestDataFieldType.INTEGER:
+            for bound in (self.minimum, self.maximum):
+                if bound is not None and not float(bound).is_integer():
+                    raise ValueError("integer fields require whole-number minimum and maximum values")
+        if self.type not in (TestDataFieldType.STRING, TestDataFieldType.EMAIL):
+            if self.min_length is not None or self.max_length is not None:
+                raise ValueError("min_length and max_length are only supported for string and email fields")
+        if self.min_length is not None and self.max_length is not None and self.min_length > self.max_length:
+            raise ValueError("min_length cannot be greater than max_length")
+        if self.type == TestDataFieldType.EMAIL and self.max_length is not None and self.max_length < 18:
+            raise ValueError("email max_length must be at least 18")
         return self
 
 
