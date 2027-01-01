@@ -81,6 +81,7 @@ class RepositoryIntegration(Base):
     source_type: Mapped[str] = mapped_column(String(20))
     report_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
     artifact_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    evidence_patterns: Mapped[list[str]] = mapped_column(JSON, default=list)
     branch: Mapped[str] = mapped_column(String(255), default="main")
     enabled: Mapped[bool] = mapped_column(default=True)
     last_run_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
