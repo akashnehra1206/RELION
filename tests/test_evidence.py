@@ -127,6 +127,7 @@ def test_manual_evidence_archive_upload_extracts_and_links_files(tmp_path, monke
     assert {item["filename"] for item in result["items"]} == {"screenshot.png", "trace.zip"}
     screenshot = next(item for item in result["items"] if item["filename"] == "screenshot.png")
     assert screenshot["test_result_id"] == test.id
+    assert screenshot["source_path"] == "playwright/test-results/failed-test/screenshot.png"
     assert db.query(EvidenceArtifact).count() == 2
 
 
