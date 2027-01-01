@@ -162,7 +162,7 @@ def _render_java_fixture(
         f"public final class {class_name} {{",
         f"    public static final String DATA_CLASS = {_java_literal(metadata['data_class'])};",
         f"    public static final String DATA_ORIGIN = {_java_literal(metadata['data_origin'])};",
-        f"    public static final String GENERATOR_VERSION = " +
+        "    public static final String GENERATOR_VERSION = " +
         f"{_java_literal(metadata['generator_version'])};",
         f"    public static final long DATASET_ID = {metadata['dataset_id']}L;",
         f"    public static final long SEED = {_java_literal(metadata['seed'])};",
