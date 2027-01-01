@@ -99,8 +99,17 @@ def test_repository_report_ingestion_is_pinned_to_commit_and_deduplicates(monkey
     raw = _report_bytes()
     sha = "b" * 40
 
+    evidence_raw = b"cypress screenshot bytes"
+
     def fake_request(url, expect_json=True):
         assert f"?ref={sha}" in url
+        if "cypress/screenshots/failure.png" in url:
+            return {
+                "type": "file",
+                "encoding": "base64",
+                "content": base64.b64encode(evidence_raw).decode(),
+                "sha": "d" * 40,
+            }
         return {
             "type": "file",
             "encoding": "base64",
@@ -117,6 +126,7 @@ def test_repository_report_ingestion_is_pinned_to_commit_and_deduplicates(monkey
             path="mochawesome-report/mochawesome.json",
             project="cypress-sample",
             framework="cypress",
+            evidence_paths=["cypress/screenshots/failure.png"],
         )
         execution = db.scalar(select(Execution))
         observation = db.scalar(select(IngestionObservation))
@@ -129,6 +139,11 @@ def test_repository_report_ingestion_is_pinned_to_commit_and_deduplicates(monkey
         assert execution.metadata_json["data_class"] == "real"
         assert execution.metadata_json["environment"] == "development"
         assert execution.metadata_json["data_origin"] == SourceType.GITHUB_REPOSITORY.value
+        assert result["evidence_stored"] == 1
+        evidence = db.scalars(select(EvidenceArtifact)).all()
+        assert len(evidence) == 1
+        assert evidence[0].original_filename == "failure.png"
+        assert evidence[0].media_type == "image/png"
         duplicate = github_ingestion.ingest_repository_report(
             db,
             repository="akashnehra1206/Cypress-Automation",
