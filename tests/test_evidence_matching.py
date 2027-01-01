@@ -1,10 +1,4 @@
-from datetime import UTC, datetime
-
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-
-from relion_api.db.base import Base
-from relion_api.db.models import EvidenceArtifact, Execution, Project, TestResultRecord
+from relion_api.db.models import TestResultRecord
 from relion_api.services.evidence_matching import match_evidence_to_test
 
 
