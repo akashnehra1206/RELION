@@ -1,5 +1,6 @@
 """Read-only GitHub discovery for registered repositories."""
 from datetime import UTC, datetime
+from fnmatch import fnmatchcase
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -14,6 +15,8 @@ from relion_api.services.github_ingestion import (
     ingest_actions_artifact,
     ingest_repository_report,
 )
+from relion_api.services.evidence_archive import EVIDENCE_MEDIA_TYPES
+
 
 
 def register_repository(
@@ -26,6 +29,7 @@ def register_repository(
     branch: str = "main",
     report_path: str | None = None,
     artifact_name: str | None = None,
+    evidence_patterns: list[str] | None = None,
 ) -> RepositoryIntegration:
     _validate_repository(repository)
     if source_type not in {"actions", "repository"}:
@@ -34,6 +38,23 @@ def register_repository(
         raise HTTPException(422, "report_path is required for repository discovery.")
     if source_type == "actions" and not artifact_name:
         raise HTTPException(422, "artifact_name is required for Actions discovery.")
+    patterns = evidence_patterns or []
+    if len(patterns) > 50:
+        raise HTTPException(422, "At most 50 evidence patterns may be configured.")
+    for pattern in patterns:
+        candidate = pattern.strip()
+        if (
+            not candidate
+            or candidate.startswith("/")
+            or "\\\\" in candidate
+            or ".." in candidate.split("/")
+            or ":" in candidate.split("/")[0]
+            or not any(candidate.lower().endswith(suffix) for suffix in EVIDENCE_MEDIA_TYPES)
+        ):
+            raise HTTPException(
+                422,
+                "Evidence patterns must be safe repository-relative globs with supported evidence extensions.",
+            )
     existing = db.scalar(
         select(RepositoryIntegration).where(
             RepositoryIntegration.repository == repository,
@@ -50,6 +71,7 @@ def register_repository(
         branch=branch,
         report_path=report_path,
         artifact_name=artifact_name,
+        evidence_patterns=patterns,
         enabled=True,
     )
     db.add(item)
@@ -84,6 +106,33 @@ def _actions_runs(owner: str, name: str, branch: str, last_run_id: int | None) -
             break
         page += 1
     return sorted(runs, key=lambda run: int(run.get("id", 0)))
+
+
+
+def _repository_evidence_paths(
+    owner: str, name: str, commit_sha: str, patterns: list[str]
+) -> list[str]:
+    """Resolve configured evidence globs against one immutable Git commit."""
+    if not patterns:
+        return []
+    tree = _request(
+        f"{API_ROOT}/repos/{owner}/{name}/git/trees/{commit_sha}?recursive=1"
+    )
+    if tree.get("truncated"):
+        raise HTTPException(
+            413, "GitHub repository tree is too large for complete evidence discovery."
+        )
+    paths = sorted(
+        entry["path"]
+        for entry in tree.get("tree", [])
+        if entry.get("type") == "blob"
+        and any(fnmatchcase(entry.get("path", ""), pattern) for pattern in patterns)
+    )
+    if len(paths) > 200:
+        raise HTTPException(
+            413, "Configured evidence patterns matched more than 200 files."
+        )
+    return paths
 
 
 def scan_repositories(db: Session) -> dict:
@@ -146,6 +195,9 @@ def scan_repositories(db: Session) -> dict:
                 )
                 commit_sha = commit.get("sha")
                 if commit_sha and commit_sha != item.last_commit_sha:
+                    evidence_paths = _repository_evidence_paths(
+                        owner, name, commit_sha, item.evidence_patterns or []
+                    )
                     result = ingest_repository_report(
                         db,
                         repository=item.repository,
@@ -153,6 +205,7 @@ def scan_repositories(db: Session) -> dict:
                         path=item.report_path,
                         project=item.project_slug,
                         framework=item.framework,
+                        evidence_paths=evidence_paths,
                     )
                     item.last_commit_sha = commit_sha
                     item.last_checked_at = datetime.now(UTC)
