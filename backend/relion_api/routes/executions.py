@@ -5,13 +5,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from relion_api.db.models import EvidenceArtifact, Execution, Project
 from relion_api.contracts.report import TestResult, TestStatus
-from relion_api.services.failure_classifier import classify_failure
+from relion_api.db.models import EvidenceArtifact, Execution, Project
+from relion_api.db.session import get_db
 from relion_api.services.evidence_matching import match_evidence_to_test
+from relion_api.services.failure_classifier import classify_failure
 from relion_api.services.failure_clustering import cluster_failures
 from relion_api.services.failure_trends import build_failure_trends
-from relion_api.db.session import get_db
 
 router = APIRouter(tags=["executions"])
 
