@@ -103,11 +103,13 @@ def test_repository_report_ingestion_is_pinned_to_commit_and_deduplicates(monkey
 
     def fake_request(url, expect_json=True):
         assert f"?ref={sha}" in url
+        if url == "https://raw.githubusercontent.com/akashnehra1206/Cypress-Automation/evidence.png":
+            return evidence_raw
         if "cypress/screenshots/preserve-real-failure.png" in url:
             return {
                 "type": "file",
-                "encoding": "base64",
-                "content": base64.b64encode(evidence_raw).decode(),
+                "encoding": "none",
+                "download_url": "https://raw.githubusercontent.com/akashnehra1206/Cypress-Automation/evidence.png",
                 "sha": "d" * 40,
             }
         return {
