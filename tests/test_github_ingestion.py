@@ -191,3 +191,32 @@ def test_evidence_extraction_rejects_zip_path_traversal():
         evidence_archive.extract_execution_evidence(_db(), buffer.getvalue(), 1)
 
     assert exc_info.value.status_code == 422
+
+
+def test_repository_report_rejects_unsafe_evidence_path_before_persisting(monkeypatch):
+    monkeypatch.setenv("RELION_GITHUB_TOKEN", "test-token")
+    monkeypatch.setenv("RELION_GITHUB_ALLOWED_REPOSITORIES", "akashnehra1206/Cypress-Automation")
+    raw = _report_bytes()
+    sha = "e" * 40
+
+    def fake_request(url, expect_json=True):
+        assert f"?ref={sha}" in url
+        return {
+            "type": "file",
+            "encoding": "base64",
+            "content": base64.b64encode(raw).decode(),
+            "sha": "f" * 40,
+        }
+
+    monkeypatch.setattr(github_ingestion, "_request", fake_request)
+    with _db() as db:
+        with pytest.raises(HTTPException) as exc_info:
+            github_ingestion.ingest_repository_report(
+                db,
+                repository="akashnehra1206/Cypress-Automation",
+                commit_sha=sha,
+                path="mochawesome-report/mochawesome.json",
+                evidence_paths=["../outside.png"],
+            )
+        assert exc_info.value.status_code == 422
+        assert db.scalars(select(Execution)).all() == []
