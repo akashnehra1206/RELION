@@ -13,8 +13,8 @@ from fastapi import HTTPException
 
 from relion_api.contracts.report import ReportEnvelope, SourceType
 from relion_api.services.evidence_archive import EVIDENCE_MEDIA_TYPES, extract_execution_evidence
-from relion_api.services.evidence_storage import MAX_EVIDENCE_BYTES, save_evidence
 from relion_api.services.evidence_matching import match_evidence_to_test
+from relion_api.services.evidence_storage import MAX_EVIDENCE_BYTES, save_evidence
 from relion_api.services.normalizer import normalize_json_report, normalize_junit_xml
 from relion_api.services.persistence import persist_report
 
