@@ -29,6 +29,7 @@ Framework guidance is kept separate from provider transport so additional models
 - Unknown selectors, URLs, fixtures, page objects, and project-specific abstractions must be marked as TODOs or assumptions, not invented as repository facts.
 - Provider output is treated as untrusted data and validated before it is returned.
 - API credentials remain in environment configuration and are never included in prompts or responses.
+- The generation endpoint requires the existing `RELION_GITHUB_INGESTION_KEY` header and fails closed when that key is not configured.
 
 ## Follow-on work
 
