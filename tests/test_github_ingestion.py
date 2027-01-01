@@ -142,7 +142,7 @@ def test_repository_report_ingestion_is_pinned_to_commit_and_deduplicates(monkey
         assert result["evidence_stored"] == 1
         evidence = db.scalars(select(EvidenceArtifact)).all()
         assert len(evidence) == 1
-        assert evidence[0].original_filename == "failure.png"
+        assert evidence[0].original_filename == "preserve-real-failure.png"
         assert evidence[0].media_type == "image/png"
         assert evidence[0].test_result_id == execution.tests[0].id
         duplicate = github_ingestion.ingest_repository_report(
