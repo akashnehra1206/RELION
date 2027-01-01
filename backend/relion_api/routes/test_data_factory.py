@@ -1,5 +1,6 @@
 """Project-scoped Test Data Factory API."""
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -14,6 +15,11 @@ from relion_api.contracts.test_data_factory import (
 from relion_api.db.models import Project, TestDataRecord, TestDataSet
 from relion_api.db.session import get_db
 from relion_api.services.test_data_factory import generate_dataset
+from relion_api.services.test_data_exporters import (
+    FORMAT_FRAMEWORKS,
+    TestDataExportFormat,
+    render_dataset_export,
+)
 
 router = APIRouter(prefix="/test-data/datasets", tags=["test-data-factory"])
 
@@ -177,3 +183,53 @@ def list_dataset_records(
         )
         for row in rows
     ]
+
+
+
+@router.get("/{dataset_id}/export")
+def export_dataset_records(
+    dataset_id: int,
+    export_format: TestDataExportFormat = Query(alias="format"),
+    db: Session = Depends(get_db),
+):
+    """Download persisted dataset records in a framework-specific fixture format."""
+    dataset = db.scalar(
+        select(TestDataSet)
+        .options(selectinload(TestDataSet.project))
+        .where(TestDataSet.id == dataset_id)
+    )
+    if dataset is None:
+        raise HTTPException(404, "Dataset not found")
+    if dataset.status != TestDataSetStatus.READY.value or dataset.record_count < 1:
+        raise HTTPException(409, "Generate the dataset before exporting it.")
+
+    expected_framework = FORMAT_FRAMEWORKS[export_format]
+    if dataset.framework != expected_framework:
+        raise HTTPException(
+            422,
+            f"Export format {export_format.value!r} requires framework "
+            f"{expected_framework!r}; dataset targets {dataset.framework!r}.",
+        )
+
+    records = db.scalars(
+        select(TestDataRecord)
+        .where(TestDataRecord.dataset_id == dataset_id)
+        .order_by(TestDataRecord.record_index)
+    ).all()
+    if len(records) != dataset.record_count:
+        raise HTTPException(409, "Persisted record count does not match the dataset definition.")
+
+    rendered = render_dataset_export(dataset, records, export_format)
+    metadata = dataset.metadata_json or {}
+    return Response(
+        content=rendered.content,
+        media_type=rendered.media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{rendered.filename}"',
+            "X-RELION-Data-Class": str(metadata.get("data_class", "synthetic")),
+            "X-RELION-Data-Origin": str(
+                metadata.get("data_origin", "relion_test_data_factory")
+            ),
+            "X-RELION-Generator-Version": str(metadata.get("generator_version", "unknown")),
+        },
+    )
