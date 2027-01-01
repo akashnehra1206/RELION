@@ -27,7 +27,7 @@ def test_prompt_includes_framework_and_supplied_repository_context():
     assert "Playwright Test" in prompt
     assert "authenticatedPage" in prompt
     assert "Do not use fixed sleeps" in prompt
-    assert "unknown selectors and URLs as TODOs" in prompt
+    assert "If a selector or URL is unknown" in prompt
 
 
 def test_request_rejects_blank_scenario():
