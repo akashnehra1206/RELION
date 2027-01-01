@@ -123,7 +123,9 @@ def _camel_identifier(value: str) -> str:
     first = parts[0].lower()
     rest = "".join(part[:1].upper() + part[1:] for part in parts[1:])
     identifier = first + rest
-    return f"dataset{identifier[:1].upper()}{identifier[1:]}" if identifier[0].isdigit() else identifier
+    if identifier[0].isdigit():
+        return f"dataset{identifier[:1].upper()}{identifier[1:]}"
+    return identifier
 
 
 def _pascal_identifier(value: str) -> str:
@@ -161,6 +163,9 @@ def _render_java_fixture(
         f"    public static final String DATA_CLASS = {_java_literal(metadata['data_class'])};",
         f"    public static final String DATA_ORIGIN = {_java_literal(metadata['data_origin'])};",
         f"    public static final String GENERATOR_VERSION = {_java_literal(metadata['generator_version'])};",
+        f"    public static final long DATASET_ID = {metadata['dataset_id']}L;",
+        f"    public static final long SEED = {_java_literal(metadata['seed'])};",
+        f"    public static final int RECORD_COUNT = {metadata['record_count']};",
         "",
         f"    private {class_name}() {{}}",
         "",
