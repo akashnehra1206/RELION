@@ -1,5 +1,4 @@
 import io
-import re
 import zipfile
 import zlib
 from pathlib import PurePosixPath
@@ -30,9 +29,6 @@ EVIDENCE_MEDIA_TYPES = {
 MAX_EVIDENCE_FILES = 200
 MAX_ARCHIVE_MEMBERS = 1000
 
-
-def _normalised_name(value: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "", value.lower())
 
 
 def extract_execution_evidence(db, archive_bytes: bytes, execution_id: int) -> int:
