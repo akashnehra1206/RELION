@@ -55,7 +55,8 @@ def test_dataset_api_create_list_get_and_duplicate_conflict():
         assert result["project_slug"] == "checkout"
         assert result["status"] == "draft"
         assert result["record_count"] == 0
-        assert result["metadata"] if "metadata" in result else True
+        assert result["metadata"]["data_class"] == "synthetic"
+        assert result["metadata"]["data_origin"] == "relion_test_data_factory"
 
         duplicate = client.post("/api/v1/test-data/datasets", json=_payload())
         assert duplicate.status_code == 409
@@ -87,6 +88,8 @@ def test_generate_persists_records_and_marks_synthetic_provenance():
         assert result["status"] == "ready"
         assert result["record_count"] == 12
         assert result["seed"] == 42
+        assert result["metadata"]["data_class"] == "synthetic"
+        assert result["metadata"]["generator_version"] == "1.0.0"
 
         records = client.get(f"/api/v1/test-data/datasets/{dataset_id}/records")
         assert records.status_code == 200
@@ -120,9 +123,6 @@ def test_dataset_records_are_paginated_and_archived_dataset_cannot_generate():
         )
         assert page.status_code == 200
         assert [item["record_index"] for item in page.json()] == [2, 3]
-
-        from sqlalchemy import select
-        from relion_api.db.models import TestDataSet
 
         with engine.begin() as connection:
             connection.exec_driver_sql(
