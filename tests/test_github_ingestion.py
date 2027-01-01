@@ -91,6 +91,7 @@ def test_actions_artifact_ingestion_preserves_failure_and_provenance(monkeypatch
         assert {item.original_filename for item in evidence} == {"preserve-real-failure.png", "run.log"}
         linked = next(item for item in evidence if item.original_filename.endswith(".png"))
         assert linked.test_result_id == execution.tests[0].id
+        assert linked.source_path == "playwright/test-results/preserve-real-failure.png"
 
 
 def test_repository_report_ingestion_is_pinned_to_commit_and_deduplicates(monkeypatch):
@@ -147,6 +148,7 @@ def test_repository_report_ingestion_is_pinned_to_commit_and_deduplicates(monkey
         assert evidence[0].original_filename == "preserve-real-failure.png"
         assert evidence[0].media_type == "image/png"
         assert evidence[0].test_result_id == execution.tests[0].id
+        assert evidence[0].source_path == "cypress/screenshots/preserve-real-failure.png"
         duplicate = github_ingestion.ingest_repository_report(
             db,
             repository="akashnehra1206/Cypress-Automation",
