@@ -1094,6 +1094,7 @@ with test_data_tab:
                 response.raise_for_status()
                 created_dataset = response.json()
                 st.session_state["tdf_selected_dataset_id"] = created_dataset["id"]
+                st.session_state.pop("tdf_dataset_items", None)
                 st.success(f"Created dataset {created_dataset['id']}: {created_dataset['name']}")
             except (ValueError, requests.RequestException) as exc:
                 if isinstance(exc, requests.HTTPError) and exc.response is not None:
@@ -1108,6 +1109,8 @@ with test_data_tab:
     )
     if refresh_col.button("Refresh", key="tdf_refresh"):
         st.session_state.pop("tdf_dataset_items", None)
+    if st.session_state.get("tdf_loaded_project_filter") != tdf_project_filter.strip():
+        st.session_state.pop("tdf_dataset_items", None)
     if "tdf_dataset_items" not in st.session_state:
         try:
             params = {"limit": 200, "offset": 0}
@@ -1118,6 +1121,7 @@ with test_data_tab:
             )
             response.raise_for_status()
             st.session_state["tdf_dataset_items"] = response.json()
+            st.session_state["tdf_loaded_project_filter"] = tdf_project_filter.strip()
         except requests.RequestException as exc:
             st.error(f"Could not load datasets: {exc}")
             st.session_state["tdf_dataset_items"] = []
