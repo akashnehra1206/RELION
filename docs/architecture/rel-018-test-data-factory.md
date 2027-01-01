@@ -69,3 +69,29 @@ The response is a downloadable file. Supported format values are listed in the t
 ### Verification
 
 Exporter API tests cover all six formats, persisted record contents, provenance metadata, download headers, missing datasets, datasets that have not been generated, and framework/format mismatches.
+
+
+## REL-018.5: Streamlit workspace
+
+The Streamlit Test Data Factory workspace exposes the existing dataset APIs without creating a second data-generation path.
+
+### User workflow
+
+1. Define a project slug, dataset name, target framework, record count and optional seed.
+2. Supply a JSON field schema using the same field types and constraints as the API contract.
+3. Create the dataset and generate or regenerate its persisted records.
+4. Preview the stored records in a table.
+5. Download a framework-compatible JSON or native fixture module.
+
+### Controls and boundaries
+
+- Framework choices are limited to Playwright TypeScript, Selenium Java and Cypress JavaScript.
+- Export choices are filtered to formats compatible with the selected dataset framework.
+- Dataset generation and export continue to use the API's existing validation and persistence paths.
+- The UI labels generated records as synthetic and explains their separation from execution history and benchmark data.
+- Exported files are downloaded by the user; RELION does not write them into connected repositories or execute tests.
+- The workspace is an operator interface, not a new ingestion path. It does not convert generated records into execution results.
+
+### Verification
+
+The workspace uses the dataset create, list, generate, record-list and export endpoints. CI validates Python syntax, linting, Streamlit startup and the existing API integration tests.
