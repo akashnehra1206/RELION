@@ -839,6 +839,7 @@ with automation_tab:
                             if item.strip()
                         ],
                     },
+                    headers=headers,
                     timeout=75,
                 )
                 response.raise_for_status()
