@@ -185,6 +185,7 @@ def test_quality_lab_and_failure_intelligence_read_persisted_data_through_api():
                 "id": detail_result["evidence"][0]["id"],
                 "test_result_id": selenium_test_id,
                 "filename": "failure-screenshot.png",
+                "source_path": None,
                 "media_type": "image/png",
                 "size_bytes": 2048,
                 "download_url": (
@@ -206,6 +207,57 @@ def test_quality_lab_and_failure_intelligence_read_persisted_data_through_api():
             "github_actions": 1,
             "manual_upload": 1,
         }
+    finally:
+        client.close()
+        db.close()
+
+
+def test_failure_context_classifies_failures_and_keeps_ambiguous_evidence_unmatched():
+    client, db, test_id = _client_with_persisted_executions()
+    try:
+        test = db.get(TestResultRecord, test_id)
+        execution_id = test.execution_id
+        db.add_all([
+            EvidenceArtifact(
+                execution_id=execution_id,
+                test_result_id=None,
+                original_filename="trace.zip",
+                source_path="playwright/test-results/validateEconomistJobsJourney/trace.zip",
+                media_type="application/zip",
+                storage_key=f"{execution_id}/inferred-trace.zip",
+                size_bytes=512,
+                content_sha256="e" * 64,
+            ),
+            EvidenceArtifact(
+                execution_id=execution_id,
+                test_result_id=None,
+                original_filename="run.log",
+                source_path="artifacts/general/run.log",
+                media_type="text/plain",
+                storage_key=f"{execution_id}/unmatched-run.log",
+                size_bytes=128,
+                content_sha256="f" * 64,
+            ),
+        ])
+        db.commit()
+
+        response = client.get(f"/api/v1/executions/{execution_id}/failure-context")
+        assert response.status_code == 200
+        result = response.json()
+        assert result["summary"] == {
+            "failed_tests": 1,
+            "matched_evidence": 2,
+            "unmatched_evidence": 1,
+        }
+        failure = result["failed_tests"][0]
+        assert failure["test_result_id"] == test_id
+        assert failure["classification"]["primary_category"] == "assertion"
+        assert failure["classification"]["rule_id"] == "ASSERT"
+        assert {item["association"] for item in failure["evidence"]} == {
+            "explicit", "inferred"
+        }
+        assert result["unmatched_evidence"][0]["filename"] == "run.log"
+        assert db.get(TestResultRecord, test_id).status == "failed"
     finally:
         client.close()
         db.close()
