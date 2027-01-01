@@ -31,6 +31,7 @@ def _dataset_response(dataset: TestDataSet) -> TestDataSetResponse:
         record_count=dataset.record_count,
         seed=dataset.seed,
         tags=dataset.tags or [],
+        metadata=dataset.metadata_json or {},
         created_at=dataset.created_at.isoformat(),
         updated_at=dataset.updated_at.isoformat(),
     )
