@@ -277,14 +277,24 @@ def ingest_repository_report(
         if len(evidence_raw) > MAX_EVIDENCE_BYTES:
             raise HTTPException(413, f"Repository evidence '{evidence_path}' exceeds the 50 MB limit.")
         if evidence_raw:
-            evidence_payloads.append((evidence_parts.name, media_type, evidence_raw))
+            evidence_payloads.append((str(evidence_parts), evidence_parts.name, media_type, evidence_raw))
 
     execution, created = persist_report(db, report, raw)
     evidence_stored = 0
-    for evidence_filename, media_type, evidence_raw in evidence_payloads:
+    for evidence_path, evidence_filename, media_type, evidence_raw in evidence_payloads:
+        normalised_path = re.sub(r"[^a-z0-9]+", "", str(PurePosixPath(evidence_path).with_suffix("")).lower())
+        matching_test = next(
+            (
+                test for test in execution.tests
+                if re.sub(r"[^a-z0-9]+", "", test.name.lower())
+                and re.sub(r"[^a-z0-9]+", "", test.name.lower()) in normalised_path
+            ),
+            None,
+        )
         _, evidence_created = save_evidence(
             db,
             execution_id=execution.id,
+            test_result_id=matching_test.id if matching_test else None,
             filename=evidence_filename,
             media_type=media_type,
             content=evidence_raw,
