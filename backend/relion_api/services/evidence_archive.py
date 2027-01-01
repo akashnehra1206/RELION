@@ -7,8 +7,8 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from relion_api.db.models import TestResultRecord
-from relion_api.services.evidence_storage import MAX_EVIDENCE_BYTES, save_evidence
 from relion_api.services.evidence_matching import match_evidence_to_test
+from relion_api.services.evidence_storage import MAX_EVIDENCE_BYTES, save_evidence
 
 MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 MAX_EXPANDED_BYTES = 100 * 1024 * 1024
