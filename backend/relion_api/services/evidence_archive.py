@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from relion_api.db.models import TestResultRecord
 from relion_api.services.evidence_storage import MAX_EVIDENCE_BYTES, save_evidence
+from relion_api.services.evidence_matching import match_evidence_to_test
 
 MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 MAX_EXPANDED_BYTES = 100 * 1024 * 1024
@@ -95,21 +96,15 @@ def extract_execution_evidence(db, archive_bytes: bytes, execution_id: int) -> i
 
     stored = 0
     for info, media_type, raw in payloads:
-        path_text = _normalised_name(str(PurePosixPath(info.filename).with_suffix("")))
-        matching_test = next(
-            (
-                test for test in tests
-                if _normalised_name(test.name) and _normalised_name(test.name) in path_text
-            ),
-            None,
-        )
+        matching_test_id = match_evidence_to_test(info.filename, tests)
         _, created = save_evidence(
             db,
             execution_id=execution_id,
-            test_result_id=matching_test.id if matching_test else None,
+            test_result_id=matching_test_id,
             filename=PurePosixPath(info.filename).name,
             media_type=media_type,
             content=raw,
+            source_path=info.filename,
         )
         stored += int(created)
     return stored
