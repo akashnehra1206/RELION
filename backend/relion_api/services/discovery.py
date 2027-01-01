@@ -126,7 +126,13 @@ def _repository_evidence_paths(
         entry["path"]
         for entry in tree.get("tree", [])
         if entry.get("type") == "blob"
-        and any(fnmatchcase(entry.get("path", ""), pattern) for pattern in patterns)
+        and any(
+            fnmatchcase(entry.get("path", ""), pattern)
+            # A **/ segment also matches zero directory levels, as users
+            # expect from recursive evidence globs.
+            or fnmatchcase(entry.get("path", ""), pattern.replace("/**/", "/"))
+            for pattern in patterns
+        )
     )
     if len(paths) > 200:
         raise HTTPException(
