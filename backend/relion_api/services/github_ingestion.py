@@ -268,12 +268,17 @@ def ingest_repository_report(
             f"{quote(str(evidence_parts), safe='/')}?ref={commit_sha}"
         )
         evidence_content = _request(evidence_url)
-        if evidence_content.get("type") != "file" or evidence_content.get("encoding") != "base64":
-            raise HTTPException(422, f"GitHub did not return base64 evidence for '{evidence_path}'.")
-        try:
-            evidence_raw = base64.b64decode(evidence_content.get("content", ""), validate=True)
-        except (ValueError, TypeError) as exc:
-            raise HTTPException(422, f"GitHub returned invalid evidence content for '{evidence_path}'.") from exc
+        if evidence_content.get("type") != "file":
+            raise HTTPException(422, f"GitHub did not return a file for '{evidence_path}'.")
+        if evidence_content.get("encoding") == "base64":
+            try:
+                evidence_raw = base64.b64decode(evidence_content.get("content", ""), validate=True)
+            except (ValueError, TypeError) as exc:
+                raise HTTPException(422, f"GitHub returned invalid evidence content for '{evidence_path}'.") from exc
+        elif evidence_content.get("encoding") == "none" and evidence_content.get("download_url"):
+            evidence_raw = _request(evidence_content["download_url"], expect_json=False)
+        else:
+            raise HTTPException(422, f"GitHub did not provide downloadable evidence content for '{evidence_path}'.")
         if len(evidence_raw) > MAX_EVIDENCE_BYTES:
             raise HTTPException(413, f"Repository evidence '{evidence_path}' exceeds the 50 MB limit.")
         if evidence_raw:
