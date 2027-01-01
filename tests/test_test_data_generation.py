@@ -48,6 +48,16 @@ def test_generation_respects_field_types_and_constraints():
         assert record["nickname"] is None or isinstance(record["nickname"], str)
 
 
+def test_generation_respects_short_and_long_string_bounds():
+    fields = [
+        TestDataFieldDefinition(name="short", type="string", max_length=4),
+        TestDataFieldDefinition(name="long", type="string", min_length=30),
+    ]
+    records = generate_dataset(fields, 30, seed=12).records
+    assert all(len(record["short"]) <= 4 for record in records)
+    assert all(len(record["long"]) >= 30 for record in records)
+
+
 def test_generation_provenance_is_explicit_and_separate():
     result = generate_dataset(_fields(), 3, seed=99)
     assert result.provenance == {
@@ -84,6 +94,8 @@ def test_contract_rejects_constraints_for_wrong_field_types():
         TestDataFieldDefinition(name="age", type="integer", min_length=1)
     with pytest.raises(ValueError, match="minimum cannot be greater"):
         TestDataFieldDefinition(name="age", type="integer", minimum=10, maximum=2)
+    with pytest.raises(ValueError, match="whole-number"):
+        TestDataFieldDefinition(name="age", type="integer", minimum=1.5)
 
 
 def test_dataset_request_accepts_generation_constraints():
