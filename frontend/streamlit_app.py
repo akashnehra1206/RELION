@@ -18,8 +18,8 @@ def api_error(action: str, exc: Exception) -> None:
     st.error(f"{action}: {exc}")
 
 
-upload_tab, history_tab, automation_tab, discovery_tab, benchmark_tab = st.tabs(
-    ["Ingest report", "Execution history", "Automation Studio", "Repository discovery", "Benchmark Lab"]
+upload_tab, history_tab, automation_tab, discovery_tab, benchmark_tab, test_data_tab = st.tabs(
+    ["Ingest report", "Execution history", "Automation Studio", "Repository discovery", "Benchmark Lab", "Test Data Factory"]
 )
 with upload_tab:
     st.subheader("Report ingestion")
@@ -1028,3 +1028,218 @@ with benchmark_tab:
         st.warning("Synthetic scenarios are fictional fixtures, not observed customer failures. Sources with unresolved licence review are listed for tracking only and are not copied into this corpus.")
     except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
         st.error(f"Could not load the local benchmark corpus: {exc}")
+
+
+with test_data_tab:
+    st.subheader("Test Data Factory")
+    st.caption(
+        "Create deterministic synthetic datasets, generate persisted records, and download "
+        "framework-ready fixtures. These datasets remain separate from execution history "
+        "and benchmark corpus data."
+    )
+
+    st.markdown("#### Create a dataset")
+    with st.expander("Dataset definition", expanded=True):
+        create_left, create_right = st.columns(2)
+        dataset_project = create_left.text_input(
+            "Project slug", value="demo-checkout", key="tdf_project"
+        )
+        dataset_name = create_right.text_input(
+            "Dataset name", value="Checkout Test Users", key="tdf_name"
+        )
+        dataset_framework = st.selectbox(
+            "Target framework",
+            ["playwright_typescript", "selenium_java", "cypress_javascript"],
+            key="tdf_framework",
+        )
+        dataset_count = st.number_input(
+            "Number of records", min_value=1, max_value=10000, value=10, step=1,
+            key="tdf_count",
+        )
+        dataset_seed_text = st.text_input(
+            "Seed (optional)", value="42", help="Use the same seed and schema to reproduce the same records.",
+            key="tdf_seed",
+        )
+        default_schema = [
+            {"name": "email", "type": "email", "max_length": 60},
+            {"name": "age", "type": "integer", "minimum": 18, "maximum": 70},
+            {"name": "active", "type": "boolean"},
+            {"name": "plan", "type": "enum", "options": ["free", "pro", "enterprise"]},
+        ]
+        schema_text = st.text_area(
+            "Field schema (JSON array)",
+            value=json.dumps(default_schema, indent=2),
+            height=230,
+            help="Supported types: string, integer, number, boolean, date, datetime, email, uuid and enum.",
+            key="tdf_schema",
+        )
+        if st.button("Create dataset", type="primary", key="tdf_create"):
+            try:
+                fields = json.loads(schema_text)
+                if not isinstance(fields, list):
+                    raise ValueError("Field schema must be a JSON array.")
+                payload = {
+                    "project_slug": dataset_project.strip(),
+                    "name": dataset_name.strip(),
+                    "framework": dataset_framework,
+                    "fields": fields,
+                    "target_record_count": int(dataset_count),
+                    "seed": int(dataset_seed_text) if dataset_seed_text.strip() else None,
+                }
+                response = requests.post(
+                    f"{api_url}/api/v1/test-data/datasets",
+                    json=payload,
+                    timeout=30,
+                )
+                response.raise_for_status()
+                created_dataset = response.json()
+                st.session_state["tdf_selected_dataset_id"] = created_dataset["id"]
+                st.success(f"Created dataset {created_dataset['id']}: {created_dataset['name']}")
+            except (ValueError, requests.RequestException) as exc:
+                if isinstance(exc, requests.HTTPError) and exc.response is not None:
+                    st.error(f"Could not create dataset: {exc.response.text}")
+                else:
+                    st.error(f"Could not create dataset: {exc}")
+
+    st.markdown("#### Existing datasets")
+    list_col, refresh_col = st.columns([4, 1])
+    tdf_project_filter = list_col.text_input(
+        "Filter by project slug", value="", key="tdf_project_filter"
+    )
+    if refresh_col.button("Refresh", key="tdf_refresh"):
+        st.session_state.pop("tdf_dataset_items", None)
+    if "tdf_dataset_items" not in st.session_state:
+        try:
+            params = {"limit": 200, "offset": 0}
+            if tdf_project_filter.strip():
+                params["project_slug"] = tdf_project_filter.strip()
+            response = requests.get(
+                f"{api_url}/api/v1/test-data/datasets", params=params, timeout=30
+            )
+            response.raise_for_status()
+            st.session_state["tdf_dataset_items"] = response.json()
+        except requests.RequestException as exc:
+            st.error(f"Could not load datasets: {exc}")
+            st.session_state["tdf_dataset_items"] = []
+
+    dataset_items = st.session_state.get("tdf_dataset_items", [])
+    if dataset_items:
+        dataset_options = {
+            f"#{item['id']} · {item['project_slug']} · {item['name']} · {item['status']}": item
+            for item in dataset_items
+        }
+        selected_labels = list(dataset_options)
+        selected_id = st.session_state.get("tdf_selected_dataset_id")
+        selected_index = next(
+            (index for index, label in enumerate(selected_labels)
+             if dataset_options[label]["id"] == selected_id),
+            0,
+        )
+        selected_label = st.selectbox(
+            "Select dataset", selected_labels, index=selected_index, key="tdf_dataset_select"
+        )
+        selected_dataset = dataset_options[selected_label]
+        st.session_state["tdf_selected_dataset_id"] = selected_dataset["id"]
+        detail_cols = st.columns(4)
+        detail_cols[0].metric("Status", selected_dataset["status"])
+        detail_cols[1].metric("Records", selected_dataset["record_count"])
+        detail_cols[2].metric("Target", selected_dataset["target_record_count"])
+        detail_cols[3].metric("Seed", selected_dataset["seed"] if selected_dataset["seed"] is not None else "Auto")
+        st.caption(
+            f"Framework: {selected_dataset['framework']} · "
+            f"Project: {selected_dataset['project_slug']} · "
+            f"Data class: {selected_dataset.get('metadata', {}).get('data_class', 'synthetic')}"
+        )
+        generate_col, records_col = st.columns([1, 1])
+        if generate_col.button(
+            "Generate / regenerate records", type="primary", key=f"tdf_generate_{selected_dataset['id']}"
+        ):
+            try:
+                response = requests.post(
+                    f"{api_url}/api/v1/test-data/datasets/{selected_dataset['id']}/generate",
+                    timeout=60,
+                )
+                response.raise_for_status()
+                st.success(
+                    f"Generated {response.json()['record_count']} persisted synthetic records."
+                )
+                st.session_state.pop("tdf_dataset_items", None)
+                st.rerun()
+            except requests.RequestException as exc:
+                if isinstance(exc, requests.HTTPError) and exc.response is not None:
+                    st.error(f"Generation failed: {exc.response.text}")
+                else:
+                    st.error(f"Generation failed: {exc}")
+        if records_col.button("Preview records", key=f"tdf_preview_{selected_dataset['id']}"):
+            try:
+                response = requests.get(
+                    f"{api_url}/api/v1/test-data/datasets/{selected_dataset['id']}/records",
+                    params={"limit": 100, "offset": 0},
+                    timeout=30,
+                )
+                response.raise_for_status()
+                st.session_state["tdf_preview_records"] = response.json()
+                st.session_state["tdf_preview_dataset_id"] = selected_dataset["id"]
+            except requests.RequestException as exc:
+                st.error(f"Could not load records: {exc}")
+
+        if st.session_state.get("tdf_preview_dataset_id") == selected_dataset["id"]:
+            preview_records = st.session_state.get("tdf_preview_records", [])
+            if preview_records:
+                st.dataframe(
+                    pd.DataFrame([item["data"] for item in preview_records]),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+            else:
+                st.info("This dataset has no generated records yet.")
+
+        st.markdown("#### Download framework fixture")
+        format_by_framework = {
+            "playwright_typescript": ["playwright_json", "playwright_typescript"],
+            "selenium_java": ["selenium_json", "selenium_java"],
+            "cypress_javascript": ["cypress_json", "cypress_javascript"],
+        }
+        available_formats = format_by_framework.get(selected_dataset["framework"], [])
+        export_format = st.selectbox(
+            "Export format", available_formats, key=f"tdf_export_format_{selected_dataset['id']}"
+        )
+        if st.button("Prepare download", key=f"tdf_download_{selected_dataset['id']}"):
+            try:
+                response = requests.get(
+                    f"{api_url}/api/v1/test-data/datasets/{selected_dataset['id']}/export",
+                    params={"format": export_format},
+                    timeout=30,
+                )
+                response.raise_for_status()
+                content_disposition = response.headers.get("content-disposition", "")
+                filename = "relion-test-data-fixture"
+                if "filename=" in content_disposition:
+                    filename = content_disposition.split("filename=", 1)[1].strip().strip('"')
+                st.session_state["tdf_export_bytes"] = response.content
+                st.session_state["tdf_export_filename"] = filename
+                st.session_state["tdf_export_mime"] = response.headers.get(
+                    "content-type", "application/octet-stream"
+                )
+                st.session_state["tdf_export_dataset_id"] = selected_dataset["id"]
+                st.success("Fixture is ready to download.")
+            except requests.RequestException as exc:
+                if isinstance(exc, requests.HTTPError) and exc.response is not None:
+                    st.error(f"Export failed: {exc.response.text}")
+                else:
+                    st.error(f"Export failed: {exc}")
+
+        if st.session_state.get("tdf_export_dataset_id") == selected_dataset["id"]:
+            st.download_button(
+                "Download fixture",
+                data=st.session_state["tdf_export_bytes"],
+                file_name=st.session_state["tdf_export_filename"],
+                mime=st.session_state["tdf_export_mime"],
+                key=f"tdf_download_file_{selected_dataset['id']}",
+            )
+        st.info(
+            "Exports use persisted records and retain synthetic provenance. They do not "
+            "write execution history or access benchmark/customer execution data."
+        )
+    else:
+        st.info("No datasets found. Create a dataset above to get started.")
