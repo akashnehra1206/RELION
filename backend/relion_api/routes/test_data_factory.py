@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from relion_api.contracts.test_data_factory import (
+    TestDataFieldDefinition,
     TestDataRecordResponse,
     TestDataSetCreateRequest,
     TestDataSetResponse,
@@ -115,7 +116,7 @@ def generate_dataset_records(dataset_id: int, db: Session = Depends(get_db)):
 
     try:
         generated = generate_dataset(
-            fields=[field for field in dataset.schema_json],
+            fields=[TestDataFieldDefinition.model_validate(field) for field in dataset.schema_json],
             record_count=dataset.target_record_count,
             seed=dataset.seed,
         )
