@@ -46,7 +46,7 @@ def register_repository(
         if (
             not candidate
             or candidate.startswith("/")
-            or "\\\\" in candidate
+            or "\\" in candidate
             or ".." in candidate.split("/")
             or ":" in candidate.split("/")[0]
             or not any(candidate.lower().endswith(suffix) for suffix in EVIDENCE_MEDIA_TYPES)
