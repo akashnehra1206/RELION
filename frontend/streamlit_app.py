@@ -18,8 +18,8 @@ def api_error(action: str, exc: Exception) -> None:
     st.error(f"{action}: {exc}")
 
 
-upload_tab, history_tab, discovery_tab, benchmark_tab = st.tabs(
-    ["Ingest report", "Execution history", "Repository discovery", "Benchmark Lab"]
+upload_tab, history_tab, automation_tab, discovery_tab, benchmark_tab = st.tabs(
+    ["Ingest report", "Execution history", "Automation Studio", "Repository discovery", "Benchmark Lab"]
 )
 with upload_tab:
     st.subheader("Report ingestion")
@@ -789,6 +789,97 @@ with history_tab:
             st.info("No executions match the selected filters. Clear filters or widen the time window.")
     else:
         st.info("Quality Lab data has not been loaded yet. Click Refresh analytics to load the latest results.")
+
+with automation_tab:
+    st.subheader("Automation Studio")
+    st.caption(
+        "Turn a test scenario into a framework-aware draft. Generated code is not executed "
+        "or committed to your repositories."
+    )
+    with st.form("relion_automation_studio"):
+        generation_framework = st.selectbox(
+            "Target framework",
+            ["playwright_typescript", "selenium_java", "cypress_javascript"],
+            format_func=lambda value: {
+                "playwright_typescript": "Playwright · TypeScript",
+                "selenium_java": "Selenium · Java",
+                "cypress_javascript": "Cypress · JavaScript",
+            }[value],
+        )
+        generation_scenario = st.text_area(
+            "Test scenario",
+            placeholder="Describe the user journey, expected outcomes, and important edge cases.",
+            height=160,
+        )
+        generation_context = st.text_area(
+            "Repository conventions (optional)",
+            placeholder="Paste relevant fixture names, page-object patterns, folder conventions, or a short example.",
+            height=120,
+        )
+        generation_constraints = st.text_area(
+            "Additional constraints (optional)",
+            placeholder="One constraint per line.",
+            height=80,
+        )
+        generate_submitted = st.form_submit_button("Generate test draft", type="primary")
+    if generate_submitted:
+        if len(generation_scenario.strip()) < 20:
+            st.warning("Describe the scenario in at least 20 characters.")
+        else:
+            try:
+                response = requests.post(
+                    f"{api_url}/api/v1/automation-studio/generate",
+                    json={
+                        "framework": generation_framework,
+                        "scenario": generation_scenario,
+                        "repository_context": generation_context or None,
+                        "constraints": [
+                            item.strip()
+                            for item in generation_constraints.splitlines()
+                            if item.strip()
+                        ],
+                    },
+                    headers=headers,
+                    timeout=75,
+                )
+                response.raise_for_status()
+                st.session_state["relion_generated_script"] = response.json()
+            except requests.RequestException as exc:
+                api_error("Could not generate automation draft", exc)
+    generated_script = st.session_state.get("relion_generated_script")
+    if generated_script:
+        st.markdown("#### Generated draft")
+        st.caption(
+            f"{generated_script.get('framework', 'unknown')} · "
+            f"Model: {generated_script.get('model', 'unknown')}"
+        )
+        generated_code = generated_script.get("generated_code", "")
+        language = {
+            "playwright_typescript": "typescript",
+            "selenium_java": "java",
+            "cypress_javascript": "javascript",
+        }.get(generated_script.get("framework"), "text")
+        st.code(generated_code, language=language, line_numbers=True)
+        st.download_button(
+            "Download generated source",
+            data=generated_code,
+            file_name={
+                "playwright_typescript": "generated_test.spec.ts",
+                "selenium_java": "GeneratedTest.java",
+                "cypress_javascript": "generated_test.cy.js",
+            }.get(generated_script.get("framework"), "generated_test.txt"),
+            mime="text/plain",
+        )
+        for section in ("assumptions", "dependencies", "review_notes"):
+            values = generated_script.get(section, [])
+            if values:
+                with st.expander(section.replace("_", " ").title(), expanded=section == "review_notes"):
+                    for value in values:
+                        st.write(f"- {value}")
+        st.warning(
+            "Review selectors, fixtures, imports, and project conventions before use. "
+            "RELION has not executed or verified this generated code."
+        )
 
 with discovery_tab:
     st.subheader("GitHub repository integrations")

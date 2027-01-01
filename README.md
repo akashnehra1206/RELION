@@ -46,6 +46,12 @@ streamlit run frontend/streamlit_app.py
 - API health: http://localhost:8000/health
 - API docs: http://localhost:8000/docs
 
+## Automation Studio
+
+Automation Studio provides a framework-aware test-generation API and Streamlit workspace for Playwright TypeScript, Selenium Java and Cypress JavaScript. It accepts a natural-language scenario, optional repository conventions and constraints, then returns a generated draft with assumptions, dependencies and review notes.
+
+Configure `OPENAI_API_KEY`, `RELION_OPENAI_MODEL` and optionally `RELION_OPENAI_BASE_URL` in the API environment. Generated code is for engineer review only: this slice does not execute generated tests or write to connected repositories. See [the Automation Studio architecture](docs/architecture/rel-017-automation-studio.md).
+
 ## Quality Lab
 
 The Quality Lab reads executions persisted in MySQL. It includes execution summaries, framework coverage, recurring failure clusters, daily failure trends, flaky-test candidates, execution detail and ingestion provenance.
